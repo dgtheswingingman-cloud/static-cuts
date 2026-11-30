@@ -93,12 +93,17 @@ export default function ImportReviewPage() {
     return () => clearTimeout(t);
   }, [isRealAdmin, view, artistFilter, q, items]);
 
-  // A running "all" job: check on it every few seconds; reload when it ends.
+  // A running "all" job: check on it every few seconds (and whenever the page
+  // comes back into view; phones pause timers in the background), and
+  // reload the list when it ends.
   useEffect(() => {
     if (!isRealAdmin) return;
     let stop = false;
     let wasRunning = false;
+    let last = 0;
     async function tick() {
+      if (stop) return;
+      last = Date.now();
       const { data } = await supabase.rpc("admin_import_bulk_status");
       if (stop) return;
       const j = (data as BulkJob | null) ?? null;
@@ -106,10 +111,13 @@ export default function ImportReviewPage() {
       const running = !!j && !j.finished_at && !j.cancelled;
       if (wasRunning && !running) load();
       wasRunning = running;
-      setTimeout(() => { if (!stop) tick(); }, running ? 5000 : 30000);
     }
     tick();
-    return () => { stop = true; };
+    const every = setInterval(() => { if (Date.now() - last > (wasRunning ? 5000 : 30000)) tick(); }, 2500);
+    const wake = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    return () => { stop = true; clearInterval(every); document.removeEventListener("visibilitychange", wake); window.removeEventListener("focus", wake); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRealAdmin]);
 
