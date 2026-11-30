@@ -88,6 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <Link href="/listen">How to listen</Link>
                   <Link href="/discord">Discord bot</Link>
                   <Link href="/desktop">Desktop app</Link>
+                  <Link href="/recap">Year in review</Link>
                   <Link href="/contributors">Contributors</Link>
                   <Link href="/supporters">Supporters</Link>
                   <Link href="/sources">Sources</Link>

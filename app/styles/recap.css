@@ -1,0 +1,68 @@
+/* "2026 in leaks" year in review (app/recap/[year]/page.tsx) */
+.rc-page { padding-bottom: 48px; }
+.rc-head { margin: 8px 0 26px; }
+.rc-kicker { font-family: var(--font-mono), monospace; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--smoke); margin: 0 0 6px; }
+.rc-title { margin: 0 0 10px; }
+.rc-lead { color: var(--smoke); max-width: 60ch; margin: 0; line-height: 1.5; }
+
+.rc-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 34px; }
+.rc-numbers div { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 14px 14px 12px; background: var(--surface); min-width: 0; }
+.rc-numbers b { display: block; font-family: var(--font-anton), sans-serif; font-weight: 400; font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1; color: var(--bone); overflow-wrap: anywhere; }
+.rc-numbers span { display: block; margin-top: 6px; font-family: var(--font-mono), monospace; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); }
+@media (max-width: 720px) { .rc-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.rc-section { margin: 0 0 38px; }
+.rc-section h2 { font-family: var(--font-anton), sans-serif; font-weight: 400; font-size: clamp(1.4rem, 4vw, 1.9rem); letter-spacing: 0.01em; text-transform: uppercase; margin: 0 0 4px; color: var(--bone); }
+.rc-note { color: var(--smoke); font-size: 0.85rem; margin: 0 0 14px; }
+
+.rc-cover { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; flex: none; background: var(--surface2); border: 1px solid var(--hair); }
+.rc-cover-none { display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono), monospace; font-size: 0.7rem; color: var(--smoke); }
+.rc-song { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.rc-song-title { color: var(--bone); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-song-title:hover { text-decoration: underline; }
+.rc-song-artist { color: var(--smoke); font-size: 0.82rem; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-song-artist:hover { color: var(--bone); }
+.rc-song-meta { font-family: var(--font-mono), monospace; font-size: 0.68rem; color: var(--smoke); text-align: right; flex: none; max-width: 40%; }
+
+.rc-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rc-rank li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 6px; min-width: 0; }
+.rc-rank li:nth-child(odd) { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.rc-pos { font-family: var(--font-anton), sans-serif; font-size: 1.2rem; width: 28px; text-align: right; color: var(--smoke); flex: none; }
+.rc-rank li.rc-top { padding: 12px 10px; }
+.rc-rank li.rc-top .rc-pos { font-size: 1.7rem; color: var(--bone); }
+.rc-rank li.rc-top .rc-cover { width: 64px; height: 64px; }
+.rc-rank li.rc-top .rc-song-title { font-size: 1.05rem; }
+@media (max-width: 600px) {
+  .rc-rank li { flex-wrap: wrap; }
+  .rc-song-meta { flex-basis: 100%; text-align: left; max-width: none; padding-left: 40px; }
+}
+
+.rc-artists { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.rc-artists a { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; border: 1.5px solid var(--hair); border-radius: 8px; padding: 10px; background: var(--surface); min-width: 0; }
+.rc-artists a:hover { border-color: var(--hair-strong); }
+.rc-artists img, .rc-artists .rc-cover-none { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface2); }
+.rc-artist-name { color: var(--bone); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-artist-n { font-family: var(--font-mono), monospace; font-size: 0.7rem; color: var(--smoke); }
+
+.rc-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 180px; align-items: end; }
+.rc-month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.rc-bar { width: 100%; max-width: 38px; background: var(--bone); border-radius: 3px 3px 0 0; }
+.rc-month-n { font-family: var(--font-mono), monospace; font-size: 0.62rem; color: var(--smoke); margin-top: 4px; }
+.rc-month-l { font-family: var(--font-mono), monospace; font-size: 0.68rem; color: var(--bone); }
+@media (max-width: 520px) { .rc-month-rest { display: none; } .rc-month-n { font-size: 0.55rem; } }
+
+.rc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rc-list li { display: flex; align-items: center; gap: 12px; min-width: 0; border-bottom: 1px solid var(--hair); padding-bottom: 8px; }
+.rc-wait { flex: none; text-align: right; font-family: var(--font-anton), sans-serif; font-size: 1.1rem; color: var(--bone); }
+.rc-wait small { display: block; font-family: var(--font-mono), monospace; font-size: 0.6rem; color: var(--smoke); text-transform: uppercase; letter-spacing: 0.05em; }
+
+.rc-albums { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.rc-albums a { display: flex; flex-direction: column; gap: 4px; text-decoration: none; min-width: 0; }
+.rc-albums .rc-cover { width: 100%; height: auto; aspect-ratio: 1; }
+
+.rc-people { list-style: decimal inside; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rc-people li { display: list-item; color: var(--smoke); }
+.rc-people a { color: var(--bone); font-weight: 600; }
+.rc-people span { font-family: var(--font-mono), monospace; font-size: 0.7rem; color: var(--smoke); margin-left: 10px; }
+
+.rc-foot { color: var(--smoke); font-size: 0.85rem; border-top: 1px solid var(--hair); padding-top: 16px; }
