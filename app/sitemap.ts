@@ -25,7 +25,7 @@ export default async function sitemap(props: { id: number | string | Promise<num
   if (part === 0) {
     pages.push(
       { url: `${SITE}/`, changeFrequency: "daily", priority: 1 },
-      ...["new", "radar", "search", "lists", "collabs", "producers", "help", "faq", "sources", "contributors", "on-this-day", "listen"].map(
+      ...["new", "radar", "search", "lists", "collabs", "producers", "help", "faq", "sources", "contributors", "on-this-day", "listen", `recap/${new Date().getUTCFullYear()}`].map(
         (p) => ({ url: `${SITE}/${p}`, changeFrequency: "daily" as const, priority: 0.6 })
       ),
     );
