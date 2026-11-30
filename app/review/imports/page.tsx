@@ -114,20 +114,41 @@ export default function ImportReviewPage() {
     let problem: string | null = null;
     // Small batches: big artists (Kanye, Carti) take longer to check for
     // duplicates, and each call has an 8-second limit.
+    // A batch that still runs over the limit is tried again in smaller
+    // pieces (20 → 5 → 1); a single song that's still too slow is left
+    // waiting and counted, and the rest carry on.
     const size = kind === "approve" ? 20 : 100;
-    for (let i = 0; i < ids.length; i += size) {
-      const chunk = ids.slice(i, i + size);
-      if (ids.length > size) setMessage(`${kind === "approve" ? "Adding" : kind === "restore" ? "Restoring" : "Dismissing"}… ${Math.min(i, ids.length)} of ${ids.length}`);
+    const queue: string[][] = [];
+    for (let i = 0; i < ids.length; i += size) queue.push(ids.slice(i, i + size));
+    let handled = 0;
+    let tooSlow = 0;
+    while (queue.length) {
+      const chunk = queue.shift()!;
+      if (ids.length > size) setMessage(`${kind === "approve" ? "Adding" : kind === "restore" ? "Restoring" : "Dismissing"}… ${handled} of ${ids.length}`);
       const { data, error: err } = kind === "approve"
         ? await supabase.rpc("admin_apply_import_suggestions", { p_ids: chunk, p_status: null })
         : kind === "restore"
         ? await supabase.rpc("admin_restore_import_suggestions", { p_ids: chunk })
         : await supabase.rpc("admin_dismiss_import_suggestions", { p_ids: chunk });
+      if (err && /statement timeout|canceling statement/i.test(err.message)) {
+        if (chunk.length > 1) {
+          const step = chunk.length > 5 ? 5 : 1;
+          const parts: string[][] = [];
+          for (let j = 0; j < chunk.length; j += step) parts.push(chunk.slice(j, j + step));
+          queue.unshift(...parts);
+        } else {
+          tooSlow++;
+          handled++;
+        }
+        continue;
+      }
       if (err) { problem = err.message; break; }
       const n = (data as number) ?? 0;
       done += n;
+      handled += chunk.length;
       if (kind === "approve") skipped += Math.max(0, chunk.length - n);
     }
+    const slowNote = tooSlow > 0 ? ` ${tooSlow} song${tooSlow === 1 ? " was" : "s were"} too slow to check and ${tooSlow === 1 ? "is" : "are"} still waiting; try again later.` : "";
     setBusy(false);
     const summary = kind === "approve"
       ? `${done} song${done === 1 ? "" : "s"} added.` +
@@ -136,7 +157,7 @@ export default function ImportReviewPage() {
       : kind === "restore"
       ? `${done} put back on the waiting list.`
       : `${done} dismissed. They won't be suggested again (they're kept under "dismissed" if you change your mind).`;
-    setMessage(problem ? `Stopped after ${done}: ${problem}` : summary);
+    setMessage(problem ? `Stopped after ${done}: ${problem}` : summary + slowNote);
     load();
   }
 
