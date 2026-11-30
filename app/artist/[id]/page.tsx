@@ -26,10 +26,15 @@ const LIST = 300;
 
 export default async function ArtistPage({ params }: Props) {
   const { id } = await params;
-  const [a, songs, total, unreleased] = await Promise.all([
+  // The songs people know first (released, leaked, snippets), then the rest,
+  // so big artists show their real catalogue to search engines rather than
+  // the first 300 titles A–Z (mostly songs nobody searches for).
+  const [a, songs, others, total, unreleased] = await Promise.all([
     supabase.from("artists").select("id, name, bio, country, real_name, active_from, image_url").eq("id", id).maybeSingle(),
     supabase.from("tracks").select("id, title, release_status, album").eq("artist_id", id).is("parent_track_id", null)
-      .order("title").limit(LIST),
+      .in("release_status", ["released", "leaked", "snippet"]).order("title").limit(LIST),
+    supabase.from("tracks").select("id, title, release_status, album").eq("artist_id", id).is("parent_track_id", null)
+      .or("release_status.is.null,release_status.not.in.(released,leaked,snippet)").not("album", "is", null).order("title").limit(LIST),
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).is("parent_track_id", null),
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).is("parent_track_id", null).neq("release_status", "released"),
   ]);
@@ -38,7 +43,7 @@ export default async function ArtistPage({ params }: Props) {
   const artist = a.data as { id: string; name: string; bio: string | null; country: string | null; real_name: string | null; active_from: string | null; image_url: string | null } | null;
   if (!artist) return <ArtistView />;
 
-  const list = (songs.data ?? []) as Song[];
+  const list = [...((songs.data ?? []) as Song[]), ...((others.data ?? []) as Song[])].slice(0, LIST);
   const n = (x: number | null) => (x ?? 0).toLocaleString("en-GB");
   const bio = artist.bio ? artist.bio.replace(/<[^>]+>/g, "").trim() : "";
   const shortBio = bio.length > 400 ? bio.slice(0, 400).replace(/\s+\S*$/, "") + "…" : bio;
@@ -65,7 +70,7 @@ export default async function ArtistPage({ params }: Props) {
         {shortBio && <p>{shortBio}</p>}
         {list.length > 0 && (
           <>
-            <h2>Songs{(total.count ?? 0) > list.length ? ` (first ${list.length} A–Z)` : ""}</h2>
+            <h2>Songs{(total.count ?? 0) > list.length ? ` (${list.length} of ${n(total.count)})` : ""}</h2>
             <ul>
               {list.map((s) => (
                 <li key={s.id}>
