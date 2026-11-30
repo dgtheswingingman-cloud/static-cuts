@@ -19,6 +19,7 @@ import NoAccess from "../../components/NoAccess";
 import { eraHref } from "../../components/AlbumOfWeek";
 import { ModPage, ModButton, ModTag, ModNotice, ModLoading, ModEmpty } from "../../components/Mod";
 import "../../styles/social.css";
+import AutoPost from "./AutoPost";
 
 type Platform = "instagram" | "tiktok" | "x";
 type Post = {
@@ -292,6 +293,7 @@ function Calendar() {
   return (
     <ModPage title="Posts & picks" intro="The month's posts and picks. Song of the day and on this day every day, album of the week on Mondays, last month's roundup on the 1st. Pick a day to choose its song, pick the album, and get the posts.">
       {error && <ModNotice kind="error" onClose={() => setError(null)}>{error}</ModNotice>}
+      <AutoPost />
       <div className="soc-month">
         <button className="tab" onClick={() => setMonth(addMonths(month, -1))}>← {at(addMonths(month, -1)).toLocaleDateString("en-GB", { month: "short" })}</button>
         <span className="soc-month-name">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>

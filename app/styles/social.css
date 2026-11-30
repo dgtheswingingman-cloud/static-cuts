@@ -65,3 +65,21 @@
 .soc-opt-album img, .soc-opt-album .soc-opt-blank { width: 80px; height: 80px; }
 .soc-opt textarea { width: 100%; min-height: 70px; margin-top: 6px; font: inherit; font-size: 0.78rem; padding: 6px 8px; border-radius: 4px;
   border: 1px solid var(--hair-strong); background: color-mix(in srgb, var(--void) 92%, transparent); color: var(--bone); resize: vertical; }
+
+/* Auto-post switches (AutoPost.tsx) */
+.soc-auto { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 12px 14px; margin: 0 0 18px; background: color-mix(in srgb, var(--void) 80%, transparent); }
+.soc-auto-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 10px; }
+.soc-auto-head b { font-family: var(--font-mono), monospace; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bone); }
+.soc-auto-head span { font-size: 0.8rem; color: var(--smoke); }
+.soc-auto-rows { display: grid; gap: 6px; }
+.soc-auto-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.soc-auto-name { font-family: var(--font-mono), monospace; font-size: 0.75rem; color: var(--bone); width: 86px; flex: none; }
+.soc-auto-state { flex: 1; min-width: 0; font-size: 0.8rem; color: var(--smoke); overflow-wrap: anywhere; }
+.soc-auto-state.good { color: var(--bone); }
+.soc-auto-state.bad { color: #ff6b81; }
+.soc-auto-switch { flex: none; font-family: var(--font-mono), monospace; font-size: 0.72rem; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--hair-strong); background: transparent; color: var(--smoke); cursor: pointer; }
+.soc-auto-switch.on { border-color: var(--accent); color: var(--bone); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.soc-auto-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+.soc-auto-recent { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--hair); font-family: var(--font-mono), monospace; font-size: 0.68rem; color: var(--smoke); display: grid; gap: 3px; }
+.soc-auto-recent li.bad { color: #ff6b81; }
+.soc-auto-err { color: #ff6b81; font-size: 0.8rem; margin: 8px 0 0; }
