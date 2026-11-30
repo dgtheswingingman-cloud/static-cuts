@@ -59,9 +59,18 @@ export default function ImportReviewPage() {
   const [job, setJob] = useState<BulkJob | null>(null);
   const jobRunning = !!job && !job.finished_at && !job.cancelled;
 
-  async function load(which = view) {
-    const { data, error: err } = await supabase.rpc(
-      which === "waiting" ? "admin_import_suggestions" : "admin_dismissed_import_suggestions", { p_limit: 5000 });
+  // Every artist with waiting songs and how many (from the server, not just
+  // the songs loaded here).
+  const [artistCounts, setArtistCounts] = useState<[string, number][] | null>(null);
+
+  async function load(which = view, artist = artistFilter) {
+    // Waiting: the most played 1,000 (of everything, or of one artist).
+    const { data, error: err } = which === "waiting"
+      ? await supabase.rpc("admin_import_suggestions_by", { p_artist: artist || null, p_limit: 1000 })
+      : await supabase.rpc("admin_dismissed_import_suggestions", { p_limit: 5000 });
+    if (which === "waiting") {
+      supabase.rpc("admin_import_artist_counts").then(({ data: ac }) => { if (ac) setArtistCounts(ac as [string, number][]); });
+    }
     if (err) { setError(err.message); setItems([]); return; }
     setError(null);
     setItems((data as Suggestion[]) ?? []);
@@ -159,7 +168,7 @@ export default function ImportReviewPage() {
   function switchView(v: "waiting" | "dismissed") {
     if (v === view) return;
     setView(v); setItems(null); setMessage(null); setSelected(new Set()); setArtistFilter(""); setLimit(300);
-    load(v);
+    load(v, "");
   }
 
   async function run(kind: "approve" | "dismiss" | "restore", ids: string[]) {
@@ -246,9 +255,13 @@ export default function ImportReviewPage() {
         right={items && items.length > 0 ? (
           <>
             <select className="sort-select" aria-label="Artist" value={artistFilter}
-              onChange={(e) => { setArtistFilter(e.target.value); setSelected(new Set()); setLimit(300); }}>
-              <option value="">Artist: all ({items.length.toLocaleString()})</option>
-              {artists.map(([a, n]) => <option key={a} value={a}>{a} ({n.toLocaleString()})</option>)}
+              onChange={(e) => {
+                const a = e.target.value;
+                setArtistFilter(a); setSelected(new Set()); setLimit(300);
+                if (view === "waiting") { setItems(null); load("waiting", a); }
+              }}>
+              <option value="">Artist: all ({(view === "waiting" ? stats?.waiting ?? items.length : items.length).toLocaleString()})</option>
+              {(view === "waiting" && artistCounts ? artistCounts : artists).map(([a, n]) => <option key={a} value={a}>{a} ({n.toLocaleString()})</option>)}
             </select>
             <select className="sort-select" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               <option value="popular">{view === "dismissed" ? "Sort: as dismissed" : "Sort: most played"}</option>
@@ -259,7 +272,7 @@ export default function ImportReviewPage() {
         ) : undefined}
       >
         <ModTabs value={view} onChange={switchView} tabs={[
-          { key: "waiting", label: "waiting", count: view === "waiting" ? items?.length ?? null : null },
+          { key: "waiting", label: "waiting", count: view === "waiting" ? stats?.waiting ?? items?.length ?? null : null },
           { key: "dismissed", label: "dismissed", count: view === "dismissed" ? items?.length ?? null : null },
         ]} />
         {items && items.length > 0 && (
@@ -373,6 +386,11 @@ export default function ImportReviewPage() {
         <div style={{ marginTop: 14 }}>
           <ModButton onClick={() => setLimit(limit + 300)}>show 300 more ({(shown.length - limit).toLocaleString()} left)</ModButton>
         </div>
+      )}
+      {view === "waiting" && shown.length <= limit && items && allCount != null && allCount > items.length && !q.trim() && (
+        <p className="empty-state" style={{ marginTop: 14 }}>
+          These are the {items.length.toLocaleString()} most played of {allCount.toLocaleString()}. Approve all and dismiss all cover all {allCount.toLocaleString()}; the rest show here as these are done.
+        </p>
       )}
     </ModPage>
   );
