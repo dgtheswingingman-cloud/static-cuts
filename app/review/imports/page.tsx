@@ -32,6 +32,9 @@ const SOURCE_NAMES: Record<string, string> = { genius: "Genius", lastfm: "Last.f
 const SOURCE_SHORT: Record<string, string> = { genius: "Genius", lastfm: "Last.fm", spotify: "Spotify", sheet: "Sheet", local: "Local Cuts" };
 const SOURCE_ICON: Record<string, string> = { genius: "G", lastfm: "♫", spotify: "◉", sheet: "▦", local: "▤" };
 const SOURCE_TINT: Record<string, string> = { genius: "#F5B841", lastfm: "#FF3355", spotify: "#22C55E", sheet: "#8B7CF6", local: "#22D3EE" };
+// A server-side "approve all" / "dismiss all" (import_bulk_jobs).
+type BulkJob = { id: number; kind: "approve" | "dismiss"; total: number; done: number; added: number; skipped: number; failed: number;
+  label: string | null; created_at: string; finished_at: string | null; cancelled: boolean; error: string | null };
 type Stats = { waiting: number; added_today: number; dismissed_today: number; added_week: number; by_source: Record<string, number> };
 type Sort = "popular" | "newest" | "az";
 
@@ -50,6 +53,11 @@ export default function ImportReviewPage() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("popular");
   const [stats, setStats] = useState<Stats | null>(null);
+  // "All" means every waiting song matching the filter and search, not just
+  // the ones this page loaded (it loads at most 1,000).
+  const [allCount, setAllCount] = useState<number | null>(null);
+  const [job, setJob] = useState<BulkJob | null>(null);
+  const jobRunning = !!job && !job.finished_at && !job.cancelled;
 
   async function load(which = view) {
     const { data, error: err } = await supabase.rpc(
@@ -64,6 +72,55 @@ export default function ImportReviewPage() {
   useEffect(() => {
     if (isRealAdmin) load();
   }, [isRealAdmin]);
+
+  // How many "all" is, from the server, as the filter and search change.
+  useEffect(() => {
+    if (!isRealAdmin || view !== "waiting") return;
+    setAllCount(null);
+    const t = setTimeout(() => {
+      supabase.rpc("admin_import_bulk_count", { p_artist: artistFilter || null, p_search: q.trim() || null })
+        .then(({ data }) => setAllCount(typeof data === "number" ? data : null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [isRealAdmin, view, artistFilter, q, items]);
+
+  // A running "all" job: check on it every few seconds; reload when it ends.
+  useEffect(() => {
+    if (!isRealAdmin) return;
+    let stop = false;
+    let wasRunning = false;
+    async function tick() {
+      const { data } = await supabase.rpc("admin_import_bulk_status");
+      if (stop) return;
+      const j = (data as BulkJob | null) ?? null;
+      setJob(j);
+      const running = !!j && !j.finished_at && !j.cancelled;
+      if (wasRunning && !running) load();
+      wasRunning = running;
+      setTimeout(() => { if (!stop) tick(); }, running ? 5000 : 30000);
+    }
+    tick();
+    return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRealAdmin]);
+
+  async function startAll(kind: "approve" | "dismiss") {
+    setBusy(true);
+    setMessage(null);
+    const { data, error: err } = await supabase.rpc("admin_import_bulk_start", { p_kind: kind, p_artist: artistFilter || null, p_search: q.trim() || null });
+    setBusy(false);
+    if (err) { setMessage(err.message); return; }
+    const total = (data as { total?: number } | null)?.total ?? 0;
+    if (!total) { setMessage("Nothing waiting matches."); return; }
+    const { data: st } = await supabase.rpc("admin_import_bulk_status");
+    setJob((st as BulkJob | null) ?? null);
+  }
+  async function cancelAll() {
+    await supabase.rpc("admin_import_bulk_cancel");
+    const { data: st } = await supabase.rpc("admin_import_bulk_status");
+    setJob((st as BulkJob | null) ?? null);
+    load();
+  }
 
   const popularity = (s: Suggestion) => s.extra?.listeners ?? s.extra?.pageviews ?? -1;
   // Waiting: most popular first. Dismissed: most recently dismissed first.
@@ -219,12 +276,12 @@ export default function ImportReviewPage() {
             <ModButton onClick={() => setSelected(new Set(shown.map((s) => s.id)))}>select all ({shown.length.toLocaleString()})</ModButton>
             {view === "waiting" ? (
               <>
-                <ModButton kind="approve" busy={busy} disabled={shown.length === 0}
-                  confirm={`Approve all ${shown.length.toLocaleString()} songs${artistFilter ? ` by ${artistFilter}` : ""}?`}
-                  onClick={() => run("approve", shown.map((s) => s.id))}>approve all{shown.length !== items.length ? ` (${shown.length.toLocaleString()})` : ""}</ModButton>
-                <ModButton kind="danger" busy={busy} disabled={shown.length === 0}
-                  confirm={`Dismiss all ${shown.length.toLocaleString()} songs${artistFilter ? ` by ${artistFilter}` : ""}? They won't be suggested again (you can bring them back from "dismissed").`}
-                  onClick={() => run("dismiss", shown.map((s) => s.id))}>dismiss all{shown.length !== items.length ? ` (${shown.length.toLocaleString()})` : ""}</ModButton>
+                <ModButton kind="approve" busy={busy} disabled={!allCount || jobRunning}
+                  confirm={`Approve all ${(allCount ?? 0).toLocaleString()} waiting songs${artistFilter ? ` by ${artistFilter}` : ""}${q.trim() ? ` matching "${q.trim()}"` : ""}? It runs on the server, so you can leave this page. Songs already on the site are skipped, and it can all be undone from the undo history.`}
+                  onClick={() => startAll("approve")}>approve all{allCount != null ? ` (${allCount.toLocaleString()})` : ""}</ModButton>
+                <ModButton kind="danger" busy={busy} disabled={!allCount || jobRunning}
+                  confirm={`Dismiss all ${(allCount ?? 0).toLocaleString()} waiting songs${artistFilter ? ` by ${artistFilter}` : ""}${q.trim() ? ` matching "${q.trim()}"` : ""}? They won't be suggested again (you can bring them back from "dismissed").`}
+                  onClick={() => startAll("dismiss")}>dismiss all{allCount != null ? ` (${allCount.toLocaleString()})` : ""}</ModButton>
               </>
             ) : (
               <ModButton busy={busy} disabled={restorable.length === 0}
@@ -249,6 +306,26 @@ export default function ImportReviewPage() {
       </ModBulkBar>
 
       {message && <ModNotice onClose={() => setMessage(null)}>{message}</ModNotice>}
+      {job && (jobRunning || (job.finished_at && Date.now() - Date.parse(job.finished_at) < 6 * 3600_000)) && (
+        <ModNotice kind={jobRunning ? undefined : "done"}>
+          {jobRunning ? (
+            <>
+              {job.kind === "approve" ? "Approving" : "Dismissing"} all in the background: {job.done.toLocaleString()} of {job.total.toLocaleString()}
+              {" "}({Math.floor((100 * job.done) / Math.max(1, job.total))}%). You can leave this page.
+              {job.kind === "approve" && job.done > 0 && <> {job.added.toLocaleString()} added, {job.skipped.toLocaleString()} already on the site.</>}
+              {" "}<button className="inline-link-btn" onClick={cancelAll}>stop</button>
+            </>
+          ) : (
+            <>
+              {job.cancelled ? "Stopped" : "Finished"}: {job.kind === "approve"
+                ? `${job.added.toLocaleString()} songs added, ${job.skipped.toLocaleString()} already on the site`
+                : `${job.added.toLocaleString()} dismissed`}
+              {job.failed > 0 ? `, ${job.failed.toLocaleString()} couldn't be done (still waiting)` : ""}.
+              {job.kind === "approve" && job.added > 0 && <> You can undo it from the <UndoHistoryLink />.</>}
+            </>
+          )}
+        </ModNotice>
+      )}
       {error && <ModNotice kind="error">Couldn&apos;t load imports: {error}</ModNotice>}
       {items === null && <ModLoading />}
       {items && items.length === 0 && !error && (
