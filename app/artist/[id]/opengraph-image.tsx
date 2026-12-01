@@ -12,6 +12,24 @@ export const contentType = "image/png";
 // day (13–16 Nov 2026), each drawn fresh, which went past the free plan.
 export const revalidate = 2592000;
 
+// The photo as a data URL the image drawer can read. It only reads JPEG and
+// PNG: a Genius .webp photo (or one that won't load) used to break the whole
+// preview; now the .jpg copy is tried, then the plain placeholder.
+async function readablePhoto(url: string | null): Promise<string | null> {
+  if (!url) return null;
+  const tries = /\.webp(\?|$)/i.test(url) ? [url.replace(/\.webp(\?|$)/i, ".jpg$1"), url] : [url];
+  for (const u of tries) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
+      const type = (r.headers.get("content-type") ?? "").split(";")[0].trim();
+      if (!r.ok || !["image/jpeg", "image/png"].includes(type)) continue;
+      const b64 = Buffer.from(await r.arrayBuffer()).toString("base64");
+      return `data:${type};base64,${b64}`;
+    } catch { /* try the next */ }
+  }
+  return null;
+}
+
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [{ data: artist }, { count }, { count: unreleased }] = await Promise.all([
@@ -20,7 +38,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).neq("release_status", "released"),
   ]);
   const name = (artist?.name as string | undefined) ?? "Artist not found";
-  const photo = (artist?.image_url as string | null | undefined) ?? null;
+  const photo = await readablePhoto((artist?.image_url as string | null | undefined) ?? null);
   const n = (x: number | null) => (x ?? 0).toLocaleString("en-GB");
 
   return new ImageResponse(
