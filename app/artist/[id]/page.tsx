@@ -29,7 +29,7 @@ export default async function ArtistPage({ params }: Props) {
   // The songs people know first (released, leaked, snippets), then the rest,
   // so big artists show their real catalogue to search engines rather than
   // the first 300 titles A–Z (mostly songs nobody searches for).
-  const [a, songs, others, total, unreleased] = await Promise.all([
+  const [a, songs, others, total, unreleased, similar] = await Promise.all([
     supabase.from("artists").select("id, name, bio, country, real_name, active_from, image_url").eq("id", id).maybeSingle(),
     supabase.from("tracks").select("id, title, release_status, album").eq("artist_id", id).is("parent_track_id", null)
       .in("release_status", ["released", "leaked", "snippet"]).order("title").limit(LIST),
@@ -37,6 +37,7 @@ export default async function ArtistPage({ params }: Props) {
       .or("release_status.is.null,release_status.not.in.(released,leaked,snippet)").not("album", "is", null).order("title").limit(LIST),
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).is("parent_track_id", null),
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).is("parent_track_id", null).neq("release_status", "released"),
+    supabase.rpc("rpc_similar_artists", { p_artist: id, p_limit: 12 }),
   ]);
   // Really not there (not just the database being slow): a proper 404.
   if (!a.error && !a.data) notFound();
@@ -78,6 +79,17 @@ export default async function ArtistPage({ params }: Props) {
                   {s.release_status && s.release_status !== "released" ? ` (${s.release_status})` : ""}
                   {s.album ? ` · ${s.album}` : ""}
                 </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {/* Links between artists, so search engines can move between them. */}
+        {((similar.data as { id: string; name: string }[] | null) ?? []).length > 0 && (
+          <>
+            <h2>Fans also like</h2>
+            <ul>
+              {(similar.data as { id: string; name: string }[]).map((s) => (
+                <li key={s.id}><Link href={`/artist/${s.id}`}>{s.name}</Link></li>
               ))}
             </ul>
           </>
