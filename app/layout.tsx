@@ -25,6 +25,7 @@ import PendingFollow from "./PendingFollow";
 import SitePause from "./SitePause";
 import AuthNotice from "./AuthNotice";
 import UserAccent from "./UserAccent";
+import HumanBeacon from "./HumanBeacon";
 
 const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--font-anton" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -125,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Vercel Web Analytics: page views, where visitors came from, country
             and device. No cookies, nothing personal. Only counts on the live site. */}
         <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />
+        <HumanBeacon />
       </body>
     </html>
   );

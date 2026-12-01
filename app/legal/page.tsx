@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy & terms · Static-Cuts//", a
 
 export default function LegalPage() {
   return (
-    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 26 November 2026."
+    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 1 December 2026."
       sections={[["plain", "In plain English"], ["privacy", "Privacy"], ["terms", "Terms"], ["premium", "Premium & payments"]]}>
       <InfoSection id="plain" title="In plain English" className="if-plain">
         <p className="if-p">
@@ -27,6 +27,11 @@ export default function LegalPage() {
           choose to add — an avatar, an about section. Your activity on the site: ratings you give
           tracks, comments you post, which tracks you&apos;ve marked collected, which artists you
           follow or pin, and any submissions (new tracks, corrections, flags) you make.
+        </p>
+        <p>
+          To count real visitors (not bots), the site keeps a random id in your browser and notes the
+          first page you open, the site that sent you (just its name) and whether you&apos;re on a phone.
+          No cookie, no IP address, nothing tied to your account. Visit counts are deleted after a year.
         </p>
             </div>
           </details>
