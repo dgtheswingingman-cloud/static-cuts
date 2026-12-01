@@ -1,0 +1,12 @@
+/* "Keep digging" at the bottom of a song page (KeepDigging.tsx). */
+.kd { margin-top: 34px; }
+.kd-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.kd-head a { font-family: var(--font-mono), monospace; font-size: 0.7rem; color: var(--smoke); }
+.kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin-bottom: 26px; }
+.kd-item { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--bone); min-width: 0; }
+.kd-item img, .kd-blank { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; border: 1px solid var(--hair-strong); background: var(--surface2); }
+.kd-blank { display: grid; place-items: center; font-family: var(--font-mono), monospace; font-size: 0.8rem; color: var(--smoke); }
+.kd-item:hover img, .kd-item:hover .kd-blank { border-color: var(--accent); }
+.kd-title { font-size: 0.84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-sub { font-family: var(--font-mono), monospace; font-size: 0.64rem; color: var(--smoke); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .kd-grid { grid-template-columns: repeat(2, 1fr); } }
