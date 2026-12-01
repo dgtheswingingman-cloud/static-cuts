@@ -43,7 +43,7 @@ async function spent(out: any) {
 
 // "1|agree", "2|disagree|keep linked|a remaster is a version", "3|unsure|why"
 type Verdict = { n: number; v: string; answer?: string; why?: string };
-function readLines(text: string): Verdict[] {
+function readLines(text: string, keys: string[]): Verdict[] {
   const out: Verdict[] = [];
   for (const raw of text.split("\n")) {
     const m = raw.trim().replace(/^[-*]\s*/, "").match(/^(\d+)\s*[|.:)]\s*(agree|disagree|unsure)\b\s*\|?\s*(.*)$/i);
@@ -54,14 +54,21 @@ function readLines(text: string): Verdict[] {
     // An "agree" whose own reason says NIX is wrong ("ExaMelodica Remix is a
     // version name, not a featured artist") is really a disagree: it goes to
     // the careful second pass instead of showing as "Claude agrees".
-    else if (v === "agree" && arguesAgainst(rest.join(" "))) out.push({ n: Number(m[1]), v: "disagree", answer: "NIX's value is wrong", why: rest.join(" | ") });
+    else if (v === "agree" && arguesAgainst(rest.join(" "), String(keys[Number(m[1]) - 1] ?? "").startsWith("s:"))) out.push({ n: Number(m[1]), v: "disagree", answer: "NIX's value is wrong", why: rest.join(" | ") });
     else out.push({ n: Number(m[1]), v, why: rest.join(" | ") });
   }
   return out;
 }
 
-function arguesAgainst(why: string) {
-  return /\b(not|isn'?t|aren'?t|never) (a |an |the |really |actually |stated as |credited as )?(feature|featured|guest|vocal|producer|production|separate era|era|proof|enough|stated|same song|confirmed)|\bno (producer|feature|featured|vocal)|\b(should stay|leave it|keep it) empty|(?<!nothing (is )?)\bwrong\b|\bincorrect\b/i.test(why);
+// Suggestions (keys "s:"): a reason saying the value isn't a feature /
+// producer / era / proven argues against NIX. Review notes (keys "n:") often
+// say "not the same song" in agreement, so only a reason that says NIX's
+// answer itself is wrong counts there. A complaint about NIX's reasoning
+// alone ("the reason is wrong, the verdict stands") is still an agree.
+function arguesAgainst(why: string, suggestion: boolean) {
+  if (/\b(value|answer|verdict|pick|suggestion) (is|was) (wrong|incorrect)\b|\bso (the )?answer (is|should be)\b|\bactually (the )?same\b/i.test(why)) return true;
+  if (!suggestion) return false;
+  return /\b(not|isn'?t|aren'?t|never) (a |an |the |really |actually |stated as |credited as )?(feature|featured|guest|vocal|producer|production|separate era|era|proof|enough|stated|same song|confirmed)|\bno (producer|feature|featured|vocal)|\b(should stay|leave it|keep it) empty/i.test(why);
 }
 
 // "1|nix|why", "2|checker|answer|why", "3|neither|answer|why", "4|unsure|why"
@@ -149,7 +156,7 @@ Deno.serve(async (req) => {
       if (!judged.length) { stopped = `couldn't read the final say: ${text.slice(0, 300)}`; break; }
       continue;
     }
-    const items = readLines(text).filter((x) => x.n >= 1 && x.n <= keys.length);
+    const items = readLines(text, keys).filter((x) => x.n >= 1 && x.n <= keys.length);
     const { data: saved, error: sErr } = await db.rpc("sc_nix_check_save", { p_secret: secret, p_keys: keys, p_items: items, p_model: AI_MODEL });
     if (sErr) return json({ error: sErr.message, ...done }, 500);
     done.checked += Number(saved) || 0;
