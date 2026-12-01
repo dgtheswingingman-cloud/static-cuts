@@ -7,3 +7,5 @@
 
 /* With the phone tab bar, the last footer rows sat behind it: more room. */
 @media (max-width: 1023px) { .site-credit { margin-bottom: calc(48px + env(safe-area-inset-bottom)); } }
+/* Phones: less empty space between the page and the footer. */
+@media (max-width: 1023px) { .wrap { padding-bottom: 8px; } .site-credit { margin-top: 20px; } }
