@@ -126,6 +126,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Vercel Web Analytics: page views, where visitors came from, country
             and device. No cookies, nothing personal. Only counts on the live site. */}
         <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />
+        {/* Real load times from visitors' phones and computers (Vercel Speed Insights). */}
+        <Script src="/_vercel/speed-insights/script.js" strategy="afterInteractive" />
         <HumanBeacon />
       </body>
     </html>
