@@ -85,7 +85,9 @@ begin
       and (t.leak_date is null or nullif(t.album, '') is null)
       and exists (select 1 from tracker_rows r where r.artist_id = t.artist_id)
       and not exists (select 1 from tracker_match_tries g where g.track_id = t.id
-                      and (g.outcome not in ('pending', 'none') or g.tried_at > now() - case g.outcome when 'pending' then interval '1 day' else interval '30 days' end))
+                      and (g.outcome not in ('pending', 'none') or g.tried_at > now() - case g.outcome when 'pending' then interval '1 day' else interval '30 days' end)
+                      -- "no close rows" is asked again once a tracker for the artist is re-read
+                      and not (g.outcome = 'none' and exists (select 1 from tracker_rows r2 where r2.artist_id = t.artist_id and r2.synced_at > g.tried_at)))
     order by exists (select 1 from launch_artists l where l.artist_id = t.artist_id) desc, coalesce(w.weight, 0) desc, t.id
     limit 60
   loop
