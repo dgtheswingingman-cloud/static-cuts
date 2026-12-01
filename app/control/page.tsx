@@ -26,6 +26,7 @@ import LivePanel from "./LivePanel";
 import NixRoom from "../nix/NixRoom";
 import LaunchProgress from "./LaunchProgress";
 import ConnectorActivity from "./ConnectorActivity";
+import VisitorsPanel from "./VisitorsPanel";
 
 type Tab = "todo" | "health" | "nix" | "people" | "owner";
 
@@ -78,6 +79,7 @@ function ControlInner() {
         <>
           <section className="cr-box cr-live"><LivePanel /></section>
           <HealthPanel part="health" />
+          <VisitorsPanel />
           <ConnectorActivity />
         </>
       )}
