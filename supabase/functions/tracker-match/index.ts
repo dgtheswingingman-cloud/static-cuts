@@ -1,7 +1,8 @@
 // Supabase Edge Function: tracker-match
 //
 // NIX matches community-tracker rows to our songs when the titles differ, so
-// leaked / snippet songs get their leak date and era from the tracker (see
+// leaked / snippet songs get their leak date and era from the tracker, and
+// bare "unconfirmed" songs get their status too (see
 // 20261201090000_nix_tracker_match.sql). Every 2 minutes while NIX is online:
 //
 //   1. Save what NIX finished (sc_nix_ai_collect 'tracker-match'): a picked
@@ -27,13 +28,14 @@ type Song = { track_id: string; title: string; artist: string; status: string; n
 function prompt(songs: Song[]) {
   const blocks = songs.map((s, i) => [
     `${i + 1}. OUR SONG: "${s.title}" by ${s.artist} (${s.status})${s.notes ? `\n   Our notes: ${s.notes.replace(/\s+/g, " ").slice(0, 180)}` : ""}`,
-    ...s.rows.map((r, j) => `   ${L[j]}) "${r.title}"${r.era ? ` | era: ${r.era}` : ""}${r.leak_date ? ` | leaked: ${r.leak_date}` : ""}${r.notes ? ` | notes: ${r.notes.replace(/\s+/g, " ").slice(0, 140)}` : ""}`),
+    ...s.rows.map((r, j) => `   ${L[j]}) "${r.title}"${r.status ? ` | ${r.status}` : ""}${r.era ? ` | era: ${r.era}` : ""}${r.leak_date ? ` | leaked: ${r.leak_date}` : ""}${r.notes ? ` | notes: ${r.notes.replace(/\s+/g, " ").slice(0, 140)}` : ""}`),
   ].join("\n"));
   return [
     "You match songs in a music archive to rows of a fan-made tracker spreadsheet for the same artist.",
     "For each numbered song, pick the tracker row that is THE SAME SONG, or none.",
     "Same song: the same track even if one title has tags like [V2], (prod. X), (feat. X), snippet, OG, CDQ, an alternate name in brackets, or small spelling differences.",
     "NOT the same song: a different song that shares a word, a remix, a different version when both versions exist, or a row that is only similar.",
+    "Songs marked (unconfirmed) are titles we know nothing else about; a picked row also tells us whether the song leaked or was released, so be just as strict.",
     "If you are not sure, answer none. A wrong match is much worse than none.",
     "",
     blocks.join("\n\n"),
