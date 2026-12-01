@@ -28,6 +28,7 @@ import HeroCollage from "../../components/HeroCollage";
 import { useIsAdmin, usePersonalUser } from "../../useIsAdmin";
 import AdminModeNote from "../../components/AdminModeNote";
 import FriendsWhoHaveIt from "./FriendsWhoHaveIt";
+import NixFilled from "./NixFilled";
 import KeepDigging from "./KeepDigging";
 import { likeOnSpotify } from "@/lib/spotifyLikes";
 import Supporter from "../../components/Supporter";
@@ -583,6 +584,7 @@ export default function SongView({ id, children }: { id: string; children?: Reac
       <TrackComments trackId={t.id} limit={allComments ? undefined : 1} />
 
       <SongCredits trackId={t.id} />
+      <NixFilled trackId={t.id} />
 
       <details className="sp-info">
         <summary>Info</summary>
