@@ -51,9 +51,17 @@ function readLines(text: string): Verdict[] {
     const v = m[2].toLowerCase();
     const rest = m[3].split("|").map((s) => s.trim()).filter(Boolean);
     if (v === "disagree") out.push({ n: Number(m[1]), v, answer: rest[0] ?? "", why: rest.slice(1).join(" | ") || rest[0] || "" });
+    // An "agree" whose own reason says NIX is wrong ("ExaMelodica Remix is a
+    // version name, not a featured artist") is really a disagree: it goes to
+    // the careful second pass instead of showing as "Claude agrees".
+    else if (v === "agree" && arguesAgainst(rest.join(" "))) out.push({ n: Number(m[1]), v: "disagree", answer: "NIX's value is wrong", why: rest.join(" | ") });
     else out.push({ n: Number(m[1]), v, why: rest.join(" | ") });
   }
   return out;
+}
+
+function arguesAgainst(why: string) {
+  return /\b(not|isn'?t|aren'?t|never) (a |an |the |really |actually |stated as |credited as )?(feature|featured|guest|vocal|producer|production|separate era|era|proof|enough|stated|same song|confirmed)|\bno (producer|feature|featured|vocal)|\b(should stay|leave it|keep it) empty|(?<!nothing (is )?)\bwrong\b|\bincorrect\b/i.test(why);
 }
 
 // "1|nix|why", "2|checker|answer|why", "3|neither|answer|why", "4|unsure|why"
