@@ -24,7 +24,7 @@ const JOBS: Record<string, number> = {
   "genius-credits": 90_000, "import-artist": 150_000, "guest-artists": 170_000, "check-links": 170_000,
   "musicbrainz-sync": 90_000, "send-push": 60_000, "sheet-import": 320_000, "match-spotify": 90_000,
   "verify-spotify-links": 90_000, "youtube-search": 90_000, "version-ai": 90_000, "aotw-blurb": 60_000, "artist-photos": 70_000, "discord": 60_000, "listenbrainz-sync": 60_000, "discogs-sync": 60_000, "wikipedia-sync": 60_000, "claude-check": 140_000, "deezer-fans": 60_000, "cover-search": 120_000, "cover-copy": 120_000, "song-check": 120_000, "nix-check": 90_000,
-  "owner-notify": 90_000, "social-post": 150_000, "genius-match": 100_000,
+  "owner-notify": 90_000, "social-post": 150_000, "genius-match": 100_000, "tracker-match": 60_000,
 };
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
