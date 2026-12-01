@@ -22,7 +22,7 @@ type Aotw = { artist: string; title: string; year: number | null; cover: string 
 type ListSong = { id: string; title: string; artist: string; day: string; cover: string | null; photo: string | null };
 type Monthly = { month: string; added: number; catalogue?: number; leaked_n: number; released_n: number; members: number; leaked: ListSong[]; released: ListSong[];
   top_artists: { artist: string; n: number; photo: string | null }[]; contributors?: Contributor[] };
-type Contributor = { user_id: string; name: string; avatar: string | null; n: number };
+type Contributor = { user_id: string | null; name: string; avatar: string | null; n: number };
 type Post = { id: string; kind: string; post_date: string; ref: Record<string, unknown> };
 
 const n0 = (x: number) => Number(x ?? 0).toLocaleString("en-GB");
@@ -269,7 +269,7 @@ function Contributors({ people, big }: { people: Contributor[]; big: boolean }) 
       <div style={{ display: "flex" }}><Tag color={CYAN} size={big ? 22 : 18}>TOP CONTRIBUTORS</Tag></div>
       <div style={{ display: "flex", marginTop: big ? 18 : 12 }}>
         {people.map((p, i) => (
-          <div key={p.user_id} style={{ display: "flex", alignItems: "center", marginRight: big ? 34 : 22 }}>
+          <div key={i} style={{ display: "flex", alignItems: "center", marginRight: big ? 34 : 22 }}>
             <div style={{ display: "flex", position: "relative" }}>
               {p.avatar
                 // eslint-disable-next-line @next/next/no-img-element

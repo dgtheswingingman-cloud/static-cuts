@@ -149,8 +149,8 @@ async function igToken(): Promise<string> {
 
 async function ig(path: string, token: string, params: Record<string, string> = {}, method = "POST") {
   const body = new URLSearchParams({ ...params, access_token: token });
-  const r = method === "GET"
-    ? await fetch(`${IG}${path}?${body}`)
+  const r = method === "GET" || method === "DELETE"
+    ? await fetch(`${IG}${path}?${body}`, { method })
     : await fetch(`${IG}${path}`, { method, body });
   const t = await r.text();
   if (!r.ok) throw new Error(`Instagram ${path.replace(/\d{6,}/g, "…")} ${r.status}: ${t.slice(0, 300)}`);
@@ -200,7 +200,17 @@ Deno.serve(async (req) => {
 
   // { "post_now": "<social_posts id>" } posts that one to Instagram straight
   // away (owner asked for an early post), whatever the time.
-  const ask = await req.json().catch(() => ({})) as { post_now?: string };
+  const ask = await req.json().catch(() => ({})) as { post_now?: string; delete_media?: string };
+  // { "delete_media": "<instagram media id>" } takes a post down (owner asked).
+  if (ask.delete_media) {
+    const token = await igToken();
+    try {
+      const d = await ig(`/${ask.delete_media}`, token, {}, "DELETE");
+      return json({ ok: true, deleted: d });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 400) }, 500);
+    }
+  }
   if (ask.post_now) {
     const token = await igToken();
     const id = (await setting("ig_user_id")) ?? "";
