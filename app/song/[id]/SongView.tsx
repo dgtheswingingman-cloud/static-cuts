@@ -28,6 +28,7 @@ import HeroCollage from "../../components/HeroCollage";
 import { useIsAdmin, usePersonalUser } from "../../useIsAdmin";
 import AdminModeNote from "../../components/AdminModeNote";
 import FriendsWhoHaveIt from "./FriendsWhoHaveIt";
+import KeepDigging from "./KeepDigging";
 import { likeOnSpotify } from "@/lib/spotifyLikes";
 import Supporter from "../../components/Supporter";
 
@@ -617,6 +618,8 @@ export default function SongView({ id, children }: { id: string; children?: Reac
         )}
         {!t.cover_url && <div id="covers"><FanCovers trackId={t.id} onChange={load} /></div>}
       </details>
+
+      {artistId && <KeepDigging trackId={t.id} artistId={artistId} artistName={song.artist?.name} />}
 
       <div className="comment-meta" style={{ marginTop: 30, display: "flex", gap: 14, flexWrap: "wrap" }}>
         <Link href={`/artist/${artistId}?highlight=${t.id}`} className="text-link">{isAdmin ? "edit on the artist page" : "suggest an edit or a version"}</Link>
