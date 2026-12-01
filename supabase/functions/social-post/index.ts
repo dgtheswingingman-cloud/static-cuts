@@ -26,7 +26,7 @@ import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = "https://static-cuts.com";
-const SLIDE_V = "9";
+const SLIDE_V = "10";
 const SLIDES: Record<string, { ig: number; x: number }> = {
   song_of_day: { ig: 1, x: 1 }, on_this_day: { ig: 1, x: 1 }, album_of_week: { ig: 2, x: 1 }, monthly: { ig: 3, x: 1 },
 };
@@ -179,7 +179,7 @@ async function waitReady(id: string, token: string) {
 async function postInstagram(p: Due, token: string, userId: string): Promise<string> {
   const n = SLIDES[p.kind]?.ig ?? 1;
   const urls: string[] = [];
-  for (let i = 1; i <= n; i++) urls.push(await toJpegUrl(await slide(p.id, "ig", i), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-${i}`));
+  for (let i = 1; i <= n; i++) urls.push(await toJpegUrl(await slide(p.id, "ig", i), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-${i}`));
   let creation: string;
   if (urls.length === 1) {
     creation = (await ig(`/${userId}/media`, token, { image_url: urls[0], caption: p.caption })).id;
