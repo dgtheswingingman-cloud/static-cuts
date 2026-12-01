@@ -4,3 +4,11 @@
   color: var(--bone); text-decoration: none; font-family: var(--font-mono), monospace; font-size: 0.66rem; letter-spacing: 0.02em; }
 .site-credit .site-social a:hover { border-color: var(--accent); color: var(--bone); }
 .site-social svg { flex: none; }
+
+/* Footer: links to the main archives (FooterArtists.tsx) */
+.site-archives { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 12px; margin: 0 auto 10px; max-width: 720px;
+  font-family: var(--font-mono), monospace; font-size: 0.66rem; }
+.site-archives span { color: var(--smoke); }
+.site-credit .site-archives a { color: var(--bone); text-decoration: none; }
+.site-credit .site-archives a:hover { color: var(--accent); }
+@media (max-width: 767px), (pointer: coarse) { .site-archives a { display: inline-flex; align-items: center; min-height: 32px; } }

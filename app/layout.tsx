@@ -18,6 +18,7 @@ import { VisitorPreviewBar } from "./components/visitorPreview";
 import ThemeSwitch from "./ThemeSwitch";
 import SiteHome from "./SiteHome";
 import DesktopNav from "./DesktopNav";
+import FooterArtists from "./components/FooterArtists";
 import PageBack from "./PageBack";
 import MobileTabBar from "./MobileTabBar";
 import SpotifyImportResume from "./SpotifyImportResume";
@@ -95,6 +96,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <Link href="/takedown">Request a takedown</Link>
                   <ThemeSwitch />
                 </nav>
+                <FooterArtists />
                 <nav className="site-social" aria-label="Static-Cuts// elsewhere">
                   <a href="https://x.com/StaticCuts" target="_blank" rel="noopener noreferrer" aria-label="X">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>
