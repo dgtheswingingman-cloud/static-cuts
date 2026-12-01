@@ -198,6 +198,24 @@ Deno.serve(async (req) => {
   const given = req.headers.get("x-cron-secret");
   if (!given || given !== (await setting("cron_secret"))) return json({ error: "not authorized" }, 403);
 
+  // { "post_now": "<social_posts id>" } posts that one to Instagram straight
+  // away (owner asked for an early post), whatever the time.
+  const ask = await req.json().catch(() => ({})) as { post_now?: string };
+  if (ask.post_now) {
+    const token = await igToken();
+    const id = (await setting("ig_user_id")) ?? "";
+    const { data: row } = await db.from("social_posts").select("id,kind,post_date,captions").eq("id", ask.post_now).maybeSingle();
+    if (!token || !id || !row) return json({ ok: false, error: "not ready or no such post" }, 400);
+    const p: Due = { id: row.id, kind: row.kind, post_date: row.post_date, caption: (row.captions as Record<string, string>)?.instagram ?? "" };
+    try {
+      const ext = await postInstagram(p, token, id);
+      await db.rpc("sc_social_done", { p_id: p.id, p_platform: "instagram", p_ok: true, p_external: ext, p_error: null });
+      return json({ ok: true, posted: ext });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 400) }, 500);
+    }
+  }
+
   const status: Record<string, Status> = JSON.parse((await setting("social_auto_status")) || "{}");
   const done: Record<string, number> = {};
   const failed: string[] = [];
