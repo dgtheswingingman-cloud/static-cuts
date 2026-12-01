@@ -40,8 +40,12 @@ const flat = (s: string) => (s || "").toLowerCase().normalize("NFKD").replace(/[
 function base(s: string) {
   return flat((s || "")
     .replace(/[([{][^)\]}]*[)\]}]/g, " ")
-    .replace(/\s+(feat|ft|prod|with)\.?\s.*$/i, " ")
+    .replace(/\s+(feat|ft|prod)\.?\s.*$/i, " ")
     .replace(/\b(v\d+|snippet|og|cdq|hq|lq|unreleased|leak(ed)?)\b/gi, " "));
+}
+const TAG = /^\s*(feat|ft|prod|with|v\d+|snippet|og|cdq|hq|lq|unreleased|leak(ed)?|demo|clean|explicit)\b/i;
+function tagless(s: string) {
+  return base((s || "").replace(/[([{]([^)\]}]*)[)\]}]/g, (m, inner) => (TAG.test(inner) ? " " : ` ${inner} `)));
 }
 const words = (s: string) => new Set((s || "").toLowerCase().replace(/[([{][^)\]}]*[)\]}]/g, " ").split(/[^\p{L}\p{N}']+/u).filter((w) => w.length > 1));
 function overlap(a: string, b: string) {
@@ -81,10 +85,12 @@ async function search(q: string, token: string): Promise<any[]> {
 // Genius results by this artist (main or featured), best first.
 async function candidates(s: Song, token: string): Promise<Hit[]> {
   const artistId = s.genius_artist_id && /^\d+$/.test(s.genius_artist_id) ? Number(s.genius_artist_id) : null;
+  // Also Genius's joint artists ("Bladee & Ecco2K", "Bladee, Thaiboy Digital").
+  const named = (name: string) => flat(name) === flat(s.artist) ||
+    (name || "").split(/\s*(?:&|,|\+|\s+x\s+|\s+and\s+)\s*/i).some((part) => flat(part) === flat(s.artist));
   const byArtist = (r: any) =>
     (artistId && (r.primary_artist?.id === artistId || (r.featured_artists ?? []).some((a: any) => a.id === artistId))) ||
-    flat(r.primary_artist?.name) === flat(s.artist) ||
-    (r.featured_artists ?? []).some((a: any) => flat(a.name) === flat(s.artist));
+    named(r.primary_artist?.name) || (r.featured_artists ?? []).some((a: any) => named(a.name));
   const seen = new Map<number, any>();
   seenRaw = 0;
   const clean = s.title.replace(/[([{][^)\]}]*[)\]}]/g, " ").replace(/\s+(feat|ft|prod)\.?\s.*$/i, " ").replace(/\s+/g, " ").trim();
@@ -184,7 +190,10 @@ Deno.serve(async (req) => {
     let c: Hit[];
     try { c = await candidates(s, token); } catch (e) { stopped = String((e as Error)?.message ?? e); break; }
     if (!c.length) { direct.push({ track_id: s.track_id, outcome: "none", note: `No matching Genius results by this artist (${seenRaw} results, ${seenByArtist} by the artist, none with a close title)` }); continue; }
-    const same = c.filter((h) => base(h.title) && base(h.title) === base(s.title));
+    // Straight away only when the titles match once tag brackets ("(feat. …)",
+    // "[V2]", "(prod. …)") are removed; a real subtitle ("Carwash (Die By The
+    // Sword)") goes to NIX instead.
+    const same = c.filter((h) => tagless(h.title) && tagless(h.title) === tagless(s.title));
     if (same.length === 1) {
       direct.push({ track_id: s.track_id, outcome: "auto", genius_song_id: same[0].id, url: same[0].url, note: `Same title once tags are removed: "${same[0].title}"` });
       continue;
