@@ -167,7 +167,7 @@ begin
        and exists (select 1 from nix_tasks where name = j and enabled) then
       update nix_tasks set enabled = false where name = j;
       perform sc_owner_alarm(j || '-quality', 'NIX ' || j || ' switched itself off',
-        'Claude disagreed with ' || bad || ' of the last ' || tot || ' matches it checked (over 15%), so the job has stopped until someone looks. The disagreements are on the NIX review page (Matches).',
+        'Claude disagreed with ' || bad || ' of the last ' || tot || ' matches it checked (over 15%), so the job has stopped until someone looks. Ask Claude in chat to look at what went wrong; switch it back on in the NIX room once fixed.',
         'https://static-cuts.com/review/nix');
     end if;
   end loop;
