@@ -6,6 +6,7 @@ import "./styles/footer.css";
 import "./styles/fixes.css";
 import Link from "next/link";
 import Script from "next/script";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import StaticOverlay from "./StaticOverlay";
 import { AuthProvider } from "./AuthProvider";
 import { AdminViewProvider } from "./AdminViewContext";
@@ -127,7 +128,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             and device. No cookies, nothing personal. Only counts on the live site. */}
         <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />
         {/* Real load times from visitors' phones and computers (Vercel Speed Insights). */}
-        <Script src="/_vercel/speed-insights/script.js" strategy="afterInteractive" />
+        <SpeedInsights />
         <HumanBeacon />
       </body>
     </html>
