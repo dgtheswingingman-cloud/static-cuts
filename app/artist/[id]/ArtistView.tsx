@@ -73,7 +73,7 @@ type Track = {
   homeArtistId?: string;
   homeArtistName?: string;
   // Only a title is known (no status, album, dates, credits or links):
-  // listed in their own section at the bottom (rpc_artist_tracks).
+  // listed in a "Missing info" section at the bottom (rpc_artist_tracks).
   bare?: boolean;
 };
 type Artist = { id: string; name: string; status: string | null };
@@ -2273,7 +2273,7 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
                     style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}
                     onClick={() => { const open = !showBare; setShowBare(open); if (open) ensureTracksLoaded(bareMain.slice(0, 200).map((t) => t.id)); }}
                   >
-                    <span>Titles only ({bareMain.length}) <span className="comment-meta">· nothing else known yet. Know something? Open one and fix it</span></span>
+                    <span>Missing info ({bareMain.length}) <span className="comment-meta">· we only have a title for these: no status, date, album or credits yet. Know anything about one? Open it and add it</span></span>
                     <button className="tab" style={{ padding: "3px 10px", fontSize: "0.62rem" }}>{showBare ? "hide" : "show"}</button>
                   </div>
                   {showBare && bareMain.slice(0, bareLimit).map((t) => <div key={t.id}>{trackRow(t, false)}</div>)}
