@@ -27,3 +27,41 @@ begin
   if position(o in d) = 0 then raise exception 'anchor'; end if;
   execute replace(d, o, n);
 end $do$;
+
+-- Features must be named in a sentence that says they perform on the song
+-- (feat., verse, vocals, hook, collaboration...), not only one about
+-- scratches, instruments, extra production, mixing or writing ("Features
+-- piano from John Legend", "Features scratches from DJ Nu-Mark").
+create or replace function public.sc_nix_feature_context_ok(p_name text, p_notes text)
+returns boolean
+language plpgsql
+immutable
+set search_path to 'public'
+as $$
+declare s text; seen boolean := false; perf boolean := false;
+begin
+  foreach s in array regexp_split_to_array(
+      regexp_replace(lower(coalesce(p_notes, '')), '\m(ft|feat|prod|w)\.', '\1', 'g'), '(\.\s|\n|;)') loop
+    continue when position(lower(p_name) in s) = 0;
+    seen := true;
+    if s ~ '(\mfeat\M|\mft\M|featuring|featured|\mfeature\M|features (vocals|a verse|verses|a hook)|verse|vocal|\mhook|chorus|\mrap|\msings?\M|adlib|ad-lib|collab|\mwith\M|\mx\M|duet|guest|\mbars\M)'
+       and (s !~ '(scratch|\morgan|guitar|piano|\mbass\M|drums|\mkeys\M|strings|horns|\msax|trumpet|violin|mixed by|engineered by|produced by|written by)'
+            or s ~ '(verse|vocal|\mhook|featuring|\mfeat\M|\mft\M)') then
+      perf := true;
+    end if;
+  end loop;
+  return seen and perf;
+end $$;
+do $do$
+declare d text := pg_get_functiondef('public.sc_nix_notes_ok(text,text,text,text,text)'::regprocedure);
+  o text := $p$    if p_field = 'featured_artists' then
+      if n = cred or n = me$p$;
+  n text := $p$    if p_field = 'featured_artists' then
+      -- only names the notes say perform on the song (not scratches, instruments, mixing...)
+      if not sc_nix_feature_context_ok(n, p_notes) then return false; end if;
+      if n = cred or n = me$p$;
+begin
+  if position('sc_nix_feature_context_ok' in d) > 0 then return; end if;
+  if position(o in d) = 0 then raise exception 'anchor'; end if;
+  execute replace(d, o, n);
+end $do$;
