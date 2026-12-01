@@ -72,6 +72,9 @@ type Track = {
   isCrossAppearance?: boolean;
   homeArtistId?: string;
   homeArtistName?: string;
+  // Only a title is known (no status, album, dates, credits or links):
+  // listed in their own section at the bottom (rpc_artist_tracks).
+  bare?: boolean;
 };
 type Artist = { id: string; name: string; status: string | null };
 type RoleFilter = "all" | "main" | "featured" | "credits";
@@ -236,6 +239,8 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
   const [alertMenu, setAlertMenu] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [openLetters, setOpenLetters] = useState<Set<string>>(new Set());
+  const [showBare, setShowBare] = useState(false);
+  const [bareLimit, setBareLimit] = useState(200);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
     title: string; spotify_url: string; is_featured: boolean; is_official: boolean; has_audio: boolean; parent_track_id: string;
@@ -1121,10 +1126,12 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
     if (!isMainHere(t)) (subsByParent[t.parent_track_id as string] = subsByParent[t.parent_track_id as string] || []).push(t);
   });
 
-  const filteredMain = (() => {
+  const passingMain = (() => {
     const list = mainTracks.filter((t) => trackPasses(t, owned, roleFilter, releaseFilter, collectedFilter));
     return [...list].sort((a, b) => a.title.localeCompare(b.title));
   })();
+  const filteredMain = passingMain.filter((t) => !t.bare);
+  const bareMain = passingMain.filter((t) => t.bare);
 
   const letterGroups: Record<string, Track[]> = {};
   filteredMain.forEach((t) => {
@@ -2258,7 +2265,26 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
                   </div>
                 );
               })}
-              {filteredMain.length === 0 && <div className="empty-state">Nothing here yet.</div>}
+              {filteredMain.length === 0 && bareMain.length === 0 && <div className="empty-state">Nothing here yet.</div>}
+              {bareMain.length > 0 && (
+                <div style={{ marginTop: 18 }}>
+                  <div
+                    className="section-label"
+                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}
+                    onClick={() => { const open = !showBare; setShowBare(open); if (open) ensureTracksLoaded(bareMain.slice(0, 200).map((t) => t.id)); }}
+                  >
+                    <span>Titles only ({bareMain.length}) <span className="comment-meta">· nothing else known yet. Know something? Open one and fix it</span></span>
+                    <button className="tab" style={{ padding: "3px 10px", fontSize: "0.62rem" }}>{showBare ? "hide" : "show"}</button>
+                  </div>
+                  {showBare && bareMain.slice(0, bareLimit).map((t) => <div key={t.id}>{trackRow(t, false)}</div>)}
+                  {showBare && bareMain.length > bareLimit && (
+                    <button className="tab" style={{ margin: "6px 0 12px" }}
+                      onClick={() => { ensureTracksLoaded(bareMain.slice(bareLimit, bareLimit + 300).map((t) => t.id)); setBareLimit(bareLimit + 300); }}>
+                      show {Math.min(300, bareMain.length - bareLimit)} more of {bareMain.length}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
