@@ -12,7 +12,7 @@ export default async function FooterArtists() {
   if (!list.length) return null;
   return (
     <nav className="site-archives" aria-label="Main archives">
-      <span>Archives:</span>
+      <span>Archives</span>
       {list.map((a) => <Link key={a.id} href={`/artist/${a.id}`}>{a.name}</Link>)}
     </nav>
   );
