@@ -118,13 +118,19 @@ async function postX(p: Due): Promise<string> {
   return String(JSON.parse(t)?.data?.id ?? "");
 }
 
-// ---- Instagram (Instagram Login, graph.instagram.com) ----------------------
-const IG = "https://graph.instagram.com";
+// ---- Instagram ----------------------------------------------------------------
+// Two kinds of token work: an Instagram Login token ("IG…", graph.instagram.com,
+// refreshed weekly) or a Facebook/business token ("EAA…", graph.facebook.com,
+// the newer "unified login" apps; these never expire). The Instagram account
+// id for the second kind is in sc_private_settings 'ig_user_id'.
+let IG = "https://graph.instagram.com";
+const isFbToken = (t: string) => t.startsWith("EAA");
 
 async function igToken(): Promise<string> {
   const kept = await setting("ig_access_token");
   const token = kept || Deno.env.get("IG_ACCESS_TOKEN") || "";
   if (!token) return "";
+  if (isFbToken(token)) { IG = "https://graph.facebook.com/v23.0"; return token; }
   // Long-lived tokens last 60 days; refresh weekly so it never runs out.
   const at = await setting("ig_token_refreshed_at");
   if (!at || Date.now() - Date.parse(at) > 7 * 86400_000) {
@@ -221,9 +227,16 @@ Deno.serve(async (req) => {
   let userId = "";
   if (token) {
     try {
-      const me = await ig("/me", token, { fields: "user_id,username" }, "GET");
-      userId = String(me?.user_id ?? me?.id ?? "");
-      status.instagram = { ...(status.instagram ?? {}), ready: !!userId, account: me?.username ?? null };
+      let me;
+      if (isFbToken(token)) {
+        const id = (await setting("ig_user_id")) ?? "";
+        me = await ig(`/${id}`, token, { fields: "id,username" }, "GET");
+        userId = String(me?.id ?? "");
+      } else {
+        me = await ig("/me", token, { fields: "user_id,username" }, "GET");
+        userId = String(me?.user_id ?? me?.id ?? "");
+      }
+      status.instagram = { ...(status.instagram ?? {}), ready: !!userId, account: me?.username ?? null, error: null };
     } catch (e) {
       status.instagram = { ...(status.instagram ?? {}), ready: false, error: String((e as Error)?.message ?? e) };
     }
