@@ -44,7 +44,7 @@ begin
   where t.parent_track_id is null
     and t.genius_checked_at is not null and t.genius_song_id is null
     and not exists (select 1 from genius_match_tries g where g.track_id = t.id
-                    and (g.outcome <> 'pending' or g.tried_at > now() - interval '1 day'))
+                    and (g.outcome not in ('pending', 'none') or g.tried_at > now() - case g.outcome when 'pending' then interval '1 day' else interval '30 days' end))
     and (t.producers is null or t.featured_artists is null or t.cover_url is null or t.album is null)
   order by exists (select 1 from launch_artists l where l.artist_id = t.artist_id) desc,
            coalesce(w.weight, 0) desc, (t.release_status in ('leaked', 'snippet', 'released')) desc, t.id

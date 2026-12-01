@@ -55,6 +55,7 @@ function overlap(a: string, b: string) {
 const DIFFERENT = /\b(remix|rmx|live|acoustic|instrumental|a ?cappella|sped ?up|slowed|reverb|cover|translation|traducci|übersetzung|tradu)/i;
 
 class Stop extends Error {}
+let seenRaw = 0, seenByArtist = 0; // Genius results seen for the current song (for the note)
 
 async function ticket() {
   const { data: p } = await db.from("sc_private_settings").select("value").eq("key", "genius_pause_until").maybeSingle();
@@ -71,8 +72,10 @@ async function search(q: string, token: string): Promise<any[]> {
     await db.from("sc_private_settings").upsert({ key: "genius_pause_until", value: new Date(Date.now() + Math.max(wait, 600) * 1000).toISOString() }, { onConflict: "key" });
     throw new Stop("Genius asked to slow down");
   }
-  if (!res.ok) return [];
-  return ((await res.json())?.response?.hits ?? []).map((h: any) => h.result).filter(Boolean);
+  if (!res.ok) throw new Stop(`Genius search failed (${res.status})`);
+  const hits = ((await res.json())?.response?.hits ?? []).map((h: any) => h.result).filter(Boolean);
+  seenRaw += hits.length;
+  return hits;
 }
 
 // Genius results by this artist (main or featured), best first.
@@ -83,12 +86,14 @@ async function candidates(s: Song, token: string): Promise<Hit[]> {
     flat(r.primary_artist?.name) === flat(s.artist) ||
     (r.featured_artists ?? []).some((a: any) => flat(a.name) === flat(s.artist));
   const seen = new Map<number, any>();
+  seenRaw = 0;
   const clean = s.title.replace(/[([{][^)\]}]*[)\]}]/g, " ").replace(/\s+(feat|ft|prod)\.?\s.*$/i, " ").replace(/\s+/g, " ").trim();
   for (const q of [`${clean} ${s.artist}`, clean]) {
     for (const r of await search(q, token)) if (byArtist(r) && !seen.has(r.id)) seen.set(r.id, r);
     await pause();
     if (seen.size >= 3) break;
   }
+  seenByArtist = seen.size;
   const c = [...seen.values()].map((r) => {
     const d = r.release_date_components;
     return {
@@ -119,7 +124,7 @@ function prompt(items: { s: Song; c: Hit[] }[]) {
     "",
     blocks.join("\n\n"),
     "",
-    'Reply with JSON only: {"answers":[{"n":1,"pick":"a"},{"n":2,"pick":"none"}]}',
+    'Reply with JSON only, one answer per numbered song: {"answers":[{"n":<song number>,"pick":"<letter, or none>"}]}',
   ].join("\n");
 }
 
@@ -178,7 +183,7 @@ Deno.serve(async (req) => {
     if (Date.now() - started > 60_000) break;
     let c: Hit[];
     try { c = await candidates(s, token); } catch (e) { stopped = String((e as Error)?.message ?? e); break; }
-    if (!c.length) { direct.push({ track_id: s.track_id, outcome: "none", note: "No Genius results by this artist" }); continue; }
+    if (!c.length) { direct.push({ track_id: s.track_id, outcome: "none", note: `No matching Genius results by this artist (${seenRaw} results, ${seenByArtist} by the artist, none with a close title)` }); continue; }
     const same = c.filter((h) => base(h.title) && base(h.title) === base(s.title));
     if (same.length === 1) {
       direct.push({ track_id: s.track_id, outcome: "auto", genius_song_id: same[0].id, url: same[0].url, note: `Same title once tags are removed: "${same[0].title}"` });
