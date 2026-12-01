@@ -12,3 +12,5 @@
 .site-credit .site-archives a { color: var(--bone); text-decoration: none; }
 .site-credit .site-archives a:hover { color: var(--accent); }
 @media (max-width: 767px), (pointer: coarse) { .site-archives a { display: inline-flex; align-items: center; min-height: 32px; } }
+/* With the phone tab bar, the last footer rows sat behind it: more room. */
+@media (max-width: 1023px) { .site-credit { margin-bottom: calc(48px + env(safe-area-inset-bottom)); } }
