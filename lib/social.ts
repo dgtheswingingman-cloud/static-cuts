@@ -9,6 +9,7 @@ export const SOCIAL_SLIDES: Record<string, Record<SocialFormat, number>> = {
   on_this_day: { ig: 1, tt: 1, x: 1 },
   album_of_week: { ig: 2, tt: 2, x: 1 },
   monthly: { ig: 3, tt: 3, x: 1 },
+  help_wanted: { ig: 1, tt: 1, x: 1 },
 };
 
 // Bump when the pictures' design changes, so browsers and the CDN fetch the new ones.

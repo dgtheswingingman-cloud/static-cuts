@@ -26,6 +26,7 @@ import LivePanel from "./LivePanel";
 import NixRoom from "../nix/NixRoom";
 import LaunchProgress from "./LaunchProgress";
 import ConnectorActivity from "./ConnectorActivity";
+import HelpPostPanel from "./HelpPostPanel";
 import VisitorsPanel from "./VisitorsPanel";
 
 type Tab = "todo" | "health" | "nix" | "people" | "owner";
@@ -92,6 +93,7 @@ function ControlInner() {
             <Card href="/admin/api-keys" title="API keys" blurb="Read-only access for other fan sites and bots." />
             <Card href="/admin/auto-approve" title="Auto-approve" blurb="Rules for adding trusted finds without review." />
           </div>
+          <HelpPostPanel />
           <OwnerPanel />
         </>
       )}
