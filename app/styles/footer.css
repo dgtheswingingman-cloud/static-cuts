@@ -5,10 +5,5 @@
 .site-credit .site-social a:hover { border-color: var(--accent); color: var(--bone); }
 .site-social svg { flex: none; }
 
-/* Footer: links to the main archives (FooterArtists.tsx) */
-.site-archives { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; }
-/* The label sits on its own line above the names, like a small heading. */
-.site-archives span { flex-basis: 100%; text-align: center; font-family: var(--font-mono), monospace; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--smoke); }
-@media (max-width: 767px), (pointer: coarse) { .site-archives { row-gap: 0; } .site-archives a { display: inline-flex; align-items: center; min-height: 32px; } }
 /* With the phone tab bar, the last footer rows sat behind it: more room. */
 @media (max-width: 1023px) { .site-credit { margin-bottom: calc(48px + env(safe-area-inset-bottom)); } }
