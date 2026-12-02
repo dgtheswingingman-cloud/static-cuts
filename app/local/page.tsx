@@ -717,10 +717,10 @@ export default function LocalCutsPage() {
   const [kind, setKind] = useState<"windows" | "android" | null>(null);
   useEffect(() => { const k = autoKind(); setKind(k); setDesk(k !== null); }, []);
   const onPhone = kind === "android";
+  const [folders, setFolders] = useState<Folders | null>(null);
   // Phone app: fix songs where they are, or make tidy copies (owner, 2 Dec).
   const replaceMode = onPhone && folders?.mode === "replace";
   const deskReady = !!folders?.watch && (replaceMode || !!folders?.library);
-  const [folders, setFolders] = useState<Folders | null>(null);
   const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
   const queue = useRef<string[]>([]);
