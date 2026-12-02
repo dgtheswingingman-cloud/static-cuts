@@ -122,6 +122,11 @@ body {
   text-decoration: none;
   display: block;
 }
+.card.has-photo { position: relative; isolation: isolate; overflow: hidden; }
+.card-photo {
+  display: none; position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; z-index: -1; pointer-events: none;
+}
 .card:hover {
   border-color: var(--hair-strong);
   transform: translateY(-2px);
@@ -1354,10 +1359,14 @@ a.listen-link {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    background:
-      linear-gradient(to top, var(--void) 22%, color-mix(in srgb, var(--void) 55%, transparent) 60%, color-mix(in srgb, var(--void) 25%, transparent)),
-      var(--card-img) center / cover no-repeat,
-      var(--surface);
+    background: var(--surface);
+  }
+  /* The photo is a lazy-loading picture under the text, so phones only
+     download the cards you scroll to. */
+  .card.has-photo .card-photo { display: block; }
+  .card.has-photo::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to top, var(--void) 22%, color-mix(in srgb, var(--void) 55%, transparent) 60%, color-mix(in srgb, var(--void) 25%, transparent));
   }
 
   .home-wide .otd-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
@@ -1454,10 +1463,14 @@ a.listen-link {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    background:
-      linear-gradient(to top, var(--void) 18%, color-mix(in srgb, var(--void) 50%, transparent) 60%, color-mix(in srgb, var(--void) 20%, transparent)),
-      var(--card-img) center / cover no-repeat,
-      var(--surface);
+    background: var(--surface);
+  }
+  /* The photo is a lazy-loading picture under the text, so phones only
+     download the cards you scroll to. */
+  .card.has-photo .card-photo { display: block; }
+  .card.has-photo::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to top, var(--void) 18%, color-mix(in srgb, var(--void) 50%, transparent) 60%, color-mix(in srgb, var(--void) 20%, transparent));
   }
 }
 
