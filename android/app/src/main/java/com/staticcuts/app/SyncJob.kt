@@ -57,7 +57,7 @@ class SyncJob : JobService() {
             val list = r.optJSONArray("notifications") ?: return
             for (i in 0 until list.length()) {
                 val n = list.optJSONObject(i) ?: continue
-                Notifier.post(ctx, n.optString("id").hashCode(), Notifier.UPDATES,
+                Notifier.postOnce(ctx, n.optString("id"),
                     n.optString("title"), n.optString("body").ifBlank { null }, n.optString("link").ifBlank { "/notifications" })
             }
         }

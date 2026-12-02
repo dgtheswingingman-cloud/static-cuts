@@ -47,6 +47,15 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Instant notifications from Static-Cuts (Firebase). -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Home screen widget: your top songs this week. -->
         <receiver
             android:name=".TopWidget"

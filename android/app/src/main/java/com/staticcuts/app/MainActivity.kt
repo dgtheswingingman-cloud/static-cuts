@@ -103,6 +103,7 @@ class MainActivity : Activity() {
         Notifier.channels(this)
         PlayQueue.flush(this)
         SyncJob.schedule(this)
+        Push.sync(this)
         if (savedInstanceState == null) Updater.check(this)
     }
 
