@@ -156,3 +156,11 @@
   .lc-desk-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .lc-desk-row .lc-second { justify-self: start; }
 }
+
+/* Phone app: make a tidy copy, or fix songs where they are */
+.lc-mode { display: grid; gap: 8px; margin: 4px 0 8px; }
+.lc-mode label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--hair-strong); border-radius: 8px; cursor: pointer; }
+.lc-mode label.on { border-color: var(--accent); }
+.lc-mode input { margin-top: 3px; accent-color: var(--accent); }
+.lc-mode span { display: flex; flex-direction: column; gap: 3px; font-family: var(--font-mono), monospace; font-size: 0.72rem; color: var(--smoke); line-height: 1.45; }
+.lc-mode b { font-family: inherit; font-size: 0.86rem; color: var(--bone); }

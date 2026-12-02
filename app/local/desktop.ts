@@ -32,6 +32,9 @@ type PhoneLc = {
   lcFolders(): string; lcChoose(which: string, id: string): void; lcList(id: string): void;
   lcWrite(path: string, b64: string, first: boolean, last: boolean): string; lcTidied(count: number, failed: number): void;
   lcTakePending(): string;
+  lcWriteWatch?(path: string, b64: string, first: boolean, last: boolean): string;
+  lcSetMode?(mode: string): string;
+  lcReplace?(rel: string, newName: string, b64: string, first: boolean, last: boolean): string;
   version(): string;
 };
 function phone(): PhoneLc | null {
@@ -82,19 +85,52 @@ const androidDesk = {
     take();
     return () => window.removeEventListener("staticcuts-new-files", take);
   },
-  write: async (path: string, blob: Blob) => {
+  write: async (path: string, blob: Blob, into: "library" | "watch" = "library") => {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const CH = 768 * 1024;
+    const b = phone()!;
     for (let i = 0; i === 0 || i < bytes.length; i += CH) {
-      const err = phone()!.lcWrite(path, toB64(bytes.subarray(i, i + CH)), i === 0, i + CH >= bytes.length);
+      const part = toB64(bytes.subarray(i, i + CH)), first = i === 0, last = i + CH >= bytes.length;
+      const err = into === "watch" ? (b.lcWriteWatch?.(path, part, first, last) ?? "Update the app.") : b.lcWrite(path, part, first, last);
       if (err) throw new Error(err);
     }
   },
+  // Fix a song where it is: the tidied file replaces the original, under
+  // its new name. Answers where it is now (and its size), so it's not tidied
+  // again.
+  replace: async (rel: string, newName: string, blob: Blob): Promise<{ rel: string; size: number }> => {
+    const b = phone()!;
+    if (!b.lcReplace) throw new Error("Update the app to fix songs in place.");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const CH = 768 * 1024;
+    let res: { rel?: string; size?: number; error?: string } = {};
+    for (let i = 0; i === 0 || i < bytes.length; i += CH) {
+      res = JSON.parse(b.lcReplace(rel, newName, toB64(bytes.subarray(i, i + CH)), i === 0, i + CH >= bytes.length));
+      if (res.error) throw new Error(res.error);
+    }
+    return { rel: res.rel ?? rel, size: res.size ?? bytes.length };
+  },
+  setMode: async (mode: "copy" | "replace"): Promise<Folders> => {
+    const b = phone()!;
+    if (!b.lcSetMode) throw new Error("Update the app to fix songs in place.");
+    return JSON.parse(b.lcSetMode(mode)) as Folders;
+  },
+  canReplace: () => typeof phone()?.lcReplace === "function",
 };
 
-export type Folders = { watch: string | null; library: string | null };
+// mode (Android app): "copy" = tidy copies in folder 2; "replace" = fix
+// songs where they are.
+export type Folders = { watch: string | null; library: string | null; mode?: "copy" | "replace" };
 
 // Files are named by their path inside the watched folder ("Carti/x.mp3").
+// Fixing songs in place (Android app only).
+export const inPlace = {
+  can: () => androidDesk.canReplace(),
+  setMode: (mode: "copy" | "replace") => androidDesk.setMode(mode),
+  replace: (rel: string, newName: string, blob: Blob) => androidDesk.replace(rel, newName, blob),
+  writeWatch: (path: string, blob: Blob) => androidDesk.write(path, blob, "watch"),
+};
+
 export const desktop = {
   folders: async (): Promise<Folders> => tauri() ? (await tauri()!.core.invoke("get_folders")) as Folders : androidDesk.folders(),
   choose: async (which: "watch" | "library"): Promise<Folders> => tauri() ? (await tauri()!.core.invoke("choose_folder", { which })) as Folders : androidDesk.choose(which),

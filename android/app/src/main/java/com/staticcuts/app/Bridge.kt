@@ -106,6 +106,20 @@ class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun lcTakePending(): String = LocalFolders.takePending(activity)
 
+    // The changes list, into the music folder (when fixing songs in place).
+    @JavascriptInterface
+    fun lcWriteWatch(path: String, b64: String, first: Boolean, last: Boolean): String =
+        try { LocalFolders.writePart(activity, path, Base64.decode(b64, Base64.DEFAULT), first, last, "watch") } catch (e: Exception) { e.message ?: "Couldn't save." }
+
+    // "copy" (tidy copies in another folder) or "replace" (fix songs in place).
+    @JavascriptInterface
+    fun lcSetMode(mode: String): String { LocalFolders.setMode(activity, mode); return LocalFolders.folders(activity).toString() }
+
+    @JavascriptInterface
+    fun lcReplace(rel: String, newName: String, b64: String, first: Boolean, last: Boolean): String =
+        try { LocalFolders.replacePart(activity, rel, newName, Base64.decode(b64, Base64.DEFAULT), first, last) }
+        catch (e: Exception) { JSONObject().put("error", e.message ?: "Couldn't save.").toString() }
+
     @JavascriptInterface
     fun lcTidied(count: Int, failed: Int) {
         if (MainActivity.visible || count <= 0) return

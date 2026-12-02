@@ -35,7 +35,7 @@ import { readCover, readDetails, type FileDetails } from "./details";
 import { canTag, makeZip, safeName, tidiedCopy, withCode, type NewTags } from "./write";
 import { canPickFolder, pickFolder, pickZipFile, ZipToDisk } from "./zip";
 import { setLocalFile } from "./store";
-import { autoKind, desktop, doneSet, LibraryWriter, markDone, type Folders } from "./desktop";
+import { autoKind, desktop, doneSet, inPlace, LibraryWriter, markDone, type Folders } from "./desktop";
 import { thumb } from "@/lib/thumb";
 import Missing from "../components/Missing";
 
@@ -718,6 +718,9 @@ export default function LocalCutsPage() {
   useEffect(() => { const k = autoKind(); setKind(k); setDesk(k !== null); }, []);
   const onPhone = kind === "android";
   const [folders, setFolders] = useState<Folders | null>(null);
+  // Phone app: fix songs where they are, or make tidy copies (owner, 2 Dec).
+  const replaceMode = onPhone && folders?.mode === "replace";
+  const deskReady = !!folders?.watch && (replaceMode || !!folders?.library);
   const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -811,7 +814,7 @@ export default function LocalCutsPage() {
     if (queue.current.length === 0) again.current = false;
     if (files.length === 0) {
       if (skipped > 0) {
-        setDeskMsg(`All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before. They're in the "Static-Cuts" folder inside your library folder.`);
+        setDeskMsg(`All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before.${replaceMode ? "" : ` They're in the "Static-Cuts" folder inside your library folder.`}`);
         setOfferAgain(true);
       } else {
         setDeskMsg("Those files couldn't be read (moved, deleted or still in use).");
@@ -820,6 +823,33 @@ export default function LocalCutsPage() {
     }
     const p = await run(files);
     if (!p) { setDeskMsg(null); return; }
+    if (p && replaceMode) {
+      // Fixed where they are: each tidied file replaces its original.
+      const cache = new Map<string, NewTags["cover"]>();
+      let failed = 0, n = 0, same = 0;
+      const doneKeys: string[] = [];
+      step("saving", p.length);
+      await pool(p, 2, async (o) => {
+        try {
+          const rel = (dropPaths.get(o.song.file) ?? "").replace(/^watched\//, "");
+          // Nothing to change for files left as they were.
+          if (!rel || o.kind === "asis") { same++; return; }
+          const now = await inPlace.replace(rel, o.path.split("/").pop() || o.song.file.name, await blobFor(o, cache));
+          doneKeys.push(`${now.rel}|${now.size}`);
+        } catch { failed++; } finally { setDone(++n); }
+      });
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      try { await inPlace.writeWatch(`Static-Cuts changes/${stamp}.csv`, changesCsv(p)); } catch { /* the songs are fixed either way */ }
+      markDone([...keys, ...doneKeys]);
+      const fixed = p.length - failed - same;
+      desktop.tidied(fixed, failed);
+      const line = `${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: fixed ${fixed} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be saved, left as they were)` : ""}`;
+      setDeskLog((l) => [line, ...l].slice(0, 30));
+      setSaved(`${line}, right where they are. What changed is listed in the "Static-Cuts changes" folder.`);
+      setDeskMsg(`${line}${skipped ? `; ${skipped.toLocaleString("en-GB")} were already tidied before` : ""}.`);
+      setStage("saved");
+      return;
+    }
     if (p) {
       const out = new LibraryWriter();
       const cache = new Map<string, NewTags["cover"]>();
@@ -842,7 +872,7 @@ export default function LocalCutsPage() {
     }
   }
   useEffect(() => {
-    if (desk && queued > 0 && !busy && premium && user && folders?.watch && folders?.library && !working.current) autoTidy();
+    if (desk && queued > 0 && !busy && premium && user && deskReady && !working.current) autoTidy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desk, queued, tick, busy, premium, user, folders]);
 
@@ -947,23 +977,38 @@ export default function LocalCutsPage() {
           )}
           <div className="lc-desk-title">Automatic tidying</div>
           <div className="lc-desk-row">
-            <b>1. Where new music arrives</b><span>{folders?.watch ?? "Choose the folder songs land in, e.g. your Downloads"}</span>
+            <b>{replaceMode ? "Your music folder" : "1. Where new music arrives"}</b><span>{folders?.watch ?? "Choose the folder songs land in, e.g. your Downloads"}</span>
             <button className="lc-second" disabled={busy} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose"}</button>
           </div>
-          <div className="lc-desk-row">
+          {onPhone && inPlace.can() && (
+            <div className="lc-mode" role="radiogroup" aria-label="What to do with new songs">
+              <label className={!replaceMode ? "on" : ""}>
+                <input type="radio" name="lc-mode" checked={!replaceMode} disabled={busy}
+                  onChange={async () => { try { setFolders(await inPlace.setMode("copy")); } catch (e) { setDeskErr(String(e)); } }} />
+                <span><b>Make a tidy copy</b>Your originals stay exactly as they are; tidy copies go in a &ldquo;Static-Cuts&rdquo; folder in folder 2.</span>
+              </label>
+              <label className={replaceMode ? "on" : ""}>
+                <input type="radio" name="lc-mode" checked={replaceMode} disabled={busy}
+                  onChange={async () => { try { setFolders(await inPlace.setMode("replace")); } catch (e) { setDeskErr(String(e)); } }} />
+                <span><b>Fix them where they are</b>Each song is replaced by its tidied version and renamed, so there are no doubles in Spotify. A list of what changed is kept in a &ldquo;Static-Cuts changes&rdquo; folder.</span>
+              </label>
+            </div>
+          )}
+          {!replaceMode && <div className="lc-desk-row">
             <b>2. Where the tidy copies go</b><span>{folders?.library ?? (onPhone ? "Choose a different folder, e.g. your Music folder" : "Choose a different folder, e.g. a new \"Music library\" folder")}</span>
             <button className="lc-second" disabled={busy} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
-          </div>
+          </div>}
           <p className="lc-desk-status">
             {!premium ? <>The desktop app&apos;s folder watching is part of premium. <Link className="text-link" href="/premium">Go premium →</Link></>
-              : !folders?.watch || !folders?.library ? <>Once both are chosen, every new song that arrives in folder 1 gets a tidied copy in a &ldquo;Static-Cuts&rdquo; folder inside folder 2, automatically. The original stays where it is, untouched.</>
+              : replaceMode && !folders?.watch ? <>Once it&apos;s chosen, every new song that arrives there is fixed where it is: the right title, artist, album, cover and name.</>
+              : !deskReady ? <>Once both are chosen, every new song that arrives in folder 1 gets a tidied copy in a &ldquo;Static-Cuts&rdquo; folder inside folder 2, automatically. The original stays where it is, untouched.</>
               : busy ? <>Tidying new songs…</>
               : queued ? <>{queued} song{queued === 1 ? "" : "s"} waiting…</>
               : onPhone ? <>Watching for new songs: they&apos;re tidied while the app is open, and whenever you open it (you&apos;ll get a notification when there are new ones). In Spotify, turn on Settings → Local files → Show audio files from this device.</>
               : <>Watching for new songs. Closing this window keeps it running in the tray.</>}
           </p>
-          {premium && folders?.watch && folders?.library && (
-            <button className="lc-second" disabled={busy} onClick={() => tidyExisting(false)}>Tidy what&apos;s already in the folder</button>
+          {premium && deskReady && (
+            <button className="lc-second" disabled={busy} onClick={() => tidyExisting(false)}>{replaceMode ? "Fix what's already in the folder" : "Tidy what's already in the folder"}</button>
           )}
           {!onPhone && <label className="lc-share">
             <input type="checkbox" checked={autostart}
