@@ -30,12 +30,23 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(this), "StaticCutsApp")
         web.webViewClient = object : WebViewClient() {
-            // Static-Cuts pages stay in the app; anything else (Spotify, YouTube,
-            // sign-in providers' own apps) opens outside it.
+            // Static-Cuts pages, and Spotify's log-in pages, stay in the app (so
+            // "Log in with Spotify" signs you in here, not in your browser).
+            // Anything else (Spotify songs, YouTube...) opens outside it.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
+                val scheme = url.scheme ?: return false
+                if (scheme != "http" && scheme != "https") {
+                    // App links like intent:// or spotify:
+                    return try {
+                        val i = if (scheme == "intent") Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, url)
+                        i.addCategory(Intent.CATEGORY_BROWSABLE); i.component = null; i.selector = null
+                        startActivity(i); true
+                    } catch (_: Exception) { true }
+                }
                 val host = url.host ?: return false
                 if (host == "static-cuts.com" || host.endsWith(".static-cuts.com") || host.endsWith(".supabase.co")) return false
+                if (host in LOGIN_HOSTS) return false
                 return try { startActivity(Intent(Intent.ACTION_VIEW, url)); true } catch (_: Exception) { false }
             }
         }
@@ -85,5 +96,9 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.dispatchEvent(new Event('staticcuts-app-resume'))", null)
     }
 
-    companion object { private const val PICK = 41 }
+    companion object {
+        private const val PICK = 41
+        // Spotify's log-in and "allow access" pages.
+        private val LOGIN_HOSTS = setOf("accounts.spotify.com", "challenge.spotify.com", "login.spotify.com", "partner-accounts.spotify.com")
+    }
 }
