@@ -1,6 +1,8 @@
 # Builds the Static-Cuts Android app (android/) and attaches the APK to the
-# run (Actions → this run → Artifacts → Static-Cuts-Android). Install it on a
-# phone directly ("install unknown apps"); updates install over it.
+# run. Also publishes it as the "android-latest" release, so there's one
+# plain download link for phones:
+#   https://github.com/dgtheswingingman-cloud/static-cuts/releases/download/android-latest/Static-Cuts.apk
+# Install it directly ("install unknown apps"); updates install over it.
 name: Android app
 
 on:
@@ -9,6 +11,9 @@ on:
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -26,9 +31,21 @@ jobs:
         working-directory: android
         run: gradle assembleRelease --no-daemon
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk "Static-Cuts-0.1.${GITHUB_RUN_NUMBER}.apk"
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "Static-Cuts-0.1.${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk Static-Cuts.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Static-Cuts-Android
-          path: Static-Cuts-*.apk
+          path: Static-Cuts-0.1.*.apk
           if-no-files-found: error
+      - name: Publish the download link
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Static-Cuts for Android (latest)
+          prerelease: true
+          make_latest: false
+          body: "The newest Android build (0.1.${{ github.run_number }}, from ${{ github.ref_name }}). Download Static-Cuts.apk on your phone and open it to install."
+          files: Static-Cuts.apk
