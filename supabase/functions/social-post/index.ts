@@ -17,18 +17,22 @@
 //              public 'social' bucket for Instagram to fetch. Secret:
 //              IG_ACCESS_TOKEN (Instagram Login, long-lived). The token is
 //              refreshed every week and the new one kept in sc_private_settings.
+//              With a song (owner asked 2 Dec): a Reel instead, the pictures
+//              as a still video (reel.ts) with a song lent by Instagram's
+//              music library (see pickAudio). Falls back to pictures.
 //   TikTok     not yet (posts stay private until TikTok reviews the app).
 //
 // Never prints or returns a key.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
+import { glitchVideo, REEL_H, REEL_W, stillVideo } from "./reel.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = "https://static-cuts.com";
 const SLIDE_V = "9";
 const SLIDES: Record<string, { ig: number; x: number }> = {
-  song_of_day: { ig: 1, x: 1 }, on_this_day: { ig: 1, x: 1 }, album_of_week: { ig: 2, x: 1 }, monthly: { ig: 3, x: 1 },
+  song_of_day: { ig: 1, x: 1 }, on_this_day: { ig: 1, x: 1 }, album_of_week: { ig: 2, x: 1 }, monthly: { ig: 3, x: 1 }, help_wanted: { ig: 1, x: 1 },
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -166,8 +170,8 @@ async function toJpegUrl(png: Uint8Array, name: string): Promise<string> {
   return db.storage.from("social").getPublicUrl(path).data.publicUrl;
 }
 
-async function waitReady(id: string, token: string) {
-  for (let i = 0; i < 20; i++) {
+async function waitReady(id: string, token: string, tries = 20) {
+  for (let i = 0; i < tries; i++) {
     const d = await ig(`/${id}`, token, { fields: "status_code" }, "GET");
     if (d?.status_code === "FINISHED") return;
     if (d?.status_code === "ERROR" || d?.status_code === "EXPIRED") throw new Error(`Instagram couldn't use the picture (${d.status_code})`);
@@ -176,7 +180,109 @@ async function waitReady(id: string, token: string) {
   throw new Error("Instagram took too long to take the picture");
 }
 
+// ---- Music (owner asked 2 Dec) ----------------------------------------------
+// Instagram's Audio API lends a song from its own licensed library to a Reel;
+// the site never handles any audio itself. We ask for the post's own song
+// first (exact artist and title only). If Instagram doesn't have it (leaks
+// and snippets never are), a random one of that artist's songs Instagram
+// does have, and the caption names it so nobody thinks it's the leak. No
+// match at all: the normal picture post, silent. Needs a Facebook-login
+// token ("EAA…"); with an Instagram-login token posts stay pictures.
+type Audio = { id: string; title: string; artist: string; exact: boolean };
+const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/\s*[\[(](feat|ft|with|prod|v\d|snippet|remix|og|demo)[^\])]*[\])]/gi, "").replace(/[^a-z0-9]+/g, " ").trim();
+const sameArtist = (display: string, artist: string) => {
+  const d = ` ${norm(display)} `, a = norm(artist);
+  return !!a && (d.trim() === a || d.includes(` ${a} `));
+};
+
+let audioNote = ""; // last search problem, for audio_test
+async function igAudio(token: string, userId: string, q: string): Promise<any[]> {
+  const d = await ig("/ig_audio", token, { audio_type: "music", user_id: userId, search_query: q }, "GET")
+    .catch((e) => { audioNote = String((e as Error)?.message ?? e).slice(0, 300); return null; });
+  const list = Array.isArray(d?.audio) ? d.audio : Array.isArray(d?.data) ? d.data : [];
+  if (d && !list.length) audioNote = `no results for "${q}": ${JSON.stringify(d).slice(0, 200)}`;
+  else if (list.length) audioNote = `"${q}": ` + list.slice(0, 5).map((a: any) => `${a?.title} / ${a?.display_artist}`).join("; ");
+  return list;
+}
+
+// The post's song(s) and artist, from what the post was made from.
+async function postSongs(postId: string): Promise<{ artist: string; titles: string[] }> {
+  const { data } = await db.from("social_posts").select("kind, ref").eq("id", postId).maybeSingle();
+  const r = (data?.ref ?? {}) as any;
+  const list: any[] = r.songs ?? r.leaked ?? (r.title && r.artist && data?.kind === "song_of_day" ? [r] : []);
+  const artist = String(r.artist ?? list[0]?.artist ?? "");
+  const titles = data?.kind === "album_of_week"
+    ? (r.highlights ?? []).map((h: any) => String(h?.title ?? h ?? ""))
+    : list.filter((s) => !s.artist || norm(s.artist) === norm(artist)).map((s) => String(s.title ?? ""));
+  return { artist, titles: titles.filter(Boolean).slice(0, 4) };
+}
+
+async function pickAudio(token: string, userId: string, postId: string): Promise<Audio | null> {
+  if (!isFbToken(token)) return null;
+  const { artist, titles } = await postSongs(postId);
+  if (!artist) return null;
+  for (const t of titles) {
+    const hit = (await igAudio(token, userId, `${artist} ${t}`))
+      .find((a) => a?.audio_id && sameArtist(String(a.display_artist ?? ""), artist) && norm(String(a.title ?? "")) === norm(t));
+    if (hit) return { id: String(hit.audio_id), title: String(hit.title), artist: String(hit.display_artist), exact: true };
+  }
+  const theirs = (await igAudio(token, userId, artist)).filter((a) => a?.audio_id && sameArtist(String(a.display_artist ?? ""), artist));
+  if (!theirs.length) return null;
+  const pick = theirs[Math.floor(Math.random() * Math.min(theirs.length, 10))]; // among their most popular
+  return { id: String(pick.audio_id), title: String(pick.title), artist: String(pick.display_artist), exact: false };
+}
+
+// The post's pictures, centred on the site's dark background, as a 9:16 video.
+async function reelUrl(p: Due, n: number): Promise<string> {
+  const frames: Uint8Array[] = [];
+  for (let i = 1; i <= n; i++) {
+    const pic = await decode(await slide(p.id, "ig", i)) as Image;
+    const canvas = new Image(REEL_W, REEL_H).fill(Image.rgbaToColor(7, 7, 7, 255));
+    canvas.composite(pic.resize(REEL_W, Image.RESIZE_AUTO), 0, Math.round((REEL_H - Math.round(pic.height * REEL_W / pic.width)) / 2));
+    frames.push(new Uint8Array(canvas.bitmap.buffer));
+  }
+  // One picture: a little glitch movement over it. Several: shown in turn.
+  const top = Math.round((REEL_H - 1350) / 2);
+  const video = n === 1 ? glitchVideo(frames[0], 15, top, 1350) : stillVideo(frames, Math.max(5, Math.round(15 / n)));
+  const path = `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}.mp4`;
+  const { error } = await db.storage.from("social").upload(path, video, { contentType: "video/mp4", upsert: true });
+  if (error) throw new Error(`video upload: ${error.message}`);
+  return db.storage.from("social").getPublicUrl(path).data.publicUrl;
+}
+
+const soundLine = (a: Audio) => `🎵 ${a.exact ? "" : "Sound: "}${a.title} – ${a.artist}`;
+
+async function reelContainer(p: Due, token: string, userId: string, a: Audio | null): Promise<string> {
+  const n = SLIDES[p.kind]?.ig ?? 1;
+  const video = await reelUrl(p, n);
+  const cover = await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-1`);
+  const tags = p.caption.lastIndexOf("\n\n#");
+  const caption = !a ? p.caption
+    : tags >= 0 ? `${p.caption.slice(0, tags)}\n\n${soundLine(a)}${p.caption.slice(tags)}` : `${p.caption}\n\n${soundLine(a)}`;
+  const params: Record<string, string> = { media_type: "REELS", video_url: video, cover_url: cover, share_to_feed: "true", caption };
+  if (a) params.audio_configuration = JSON.stringify({ audio_id: a.id, audio_volume: 100, video_volume: 0 });
+  const id = (await ig(`/${userId}/media`, token, params)).id;
+  await waitReady(id, token, 60);
+  return id;
+}
+
+// Owner (2 Dec): the one-picture daily posts go out as Reels, with the glitch
+// movement; he adds the song himself afterwards in the app if Instagram had
+// none. The others are Reels only when Instagram has a song for them.
+const ALWAYS_REEL = new Set(["song_of_day", "on_this_day"]);
+
 async function postInstagram(p: Due, token: string, userId: string): Promise<string> {
+  // A Reel. If anything about the Reel fails, the picture post still goes out.
+  const a = await pickAudio(token, userId, p.id).catch(() => null);
+  if (a || ALWAYS_REEL.has(p.kind)) {
+    try {
+      const creation = await reelContainer(p, token, userId, a);
+      return String((await ig(`/${userId}/media_publish`, token, { creation_id: creation })).id ?? "");
+    } catch (e) {
+      console.log(`reel failed, posting pictures: ${String((e as Error)?.message ?? e).slice(0, 300)}`);
+    }
+  }
   const n = SLIDES[p.kind]?.ig ?? 1;
   const urls: string[] = [];
   for (let i = 1; i <= n; i++) urls.push(await toJpegUrl(await slide(p.id, "ig", i), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-${i}`));
@@ -200,7 +306,28 @@ Deno.serve(async (req) => {
 
   // { "post_now": "<social_posts id>" } posts that one to Instagram straight
   // away (owner asked for an early post), whatever the time.
-  const ask = await req.json().catch(() => ({})) as { post_now?: string; delete_media?: string };
+  const ask = await req.json().catch(() => ({})) as { post_now?: string; delete_media?: string; audio_test?: string; reel_test?: string };
+  // { "audio_test": "<post id>" } which song a post would get; posts nothing.
+  // { "reel_test": "<post id>" } also makes the Reel and has Instagram check
+  // it, without publishing it (unpublished drafts expire after a day).
+  if (ask.audio_test || ask.reel_test) {
+    const token = await igToken();
+    const uid = (await setting("ig_user_id")) ?? "";
+    const pid = (ask.audio_test || ask.reel_test)!;
+    try {
+      const fb = isFbToken(token);
+      const a = await pickAudio(token, uid, pid);
+      const songs = await postSongs(pid);
+      if (!ask.reel_test) return json({ ok: true, facebook_token: fb, songs, audio: a, search: audioNote });
+      const { data: row } = await db.from("social_posts").select("id,kind,post_date,captions").eq("id", pid).maybeSingle();
+      const p: Due = { id: row!.id, kind: row!.kind, post_date: row!.post_date, caption: (row!.captions as Record<string, string>)?.instagram ?? "" };
+      const started = Date.now();
+      const id = await reelContainer(p, token, uid, a);
+      return json({ ok: true, facebook_token: fb, audio: a, draft_ready: !!id, seconds: Math.round((Date.now() - started) / 1000) });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 500) }, 500);
+    }
+  }
   // { "delete_media": "<instagram media id>" } takes a post down (owner asked).
   if (ask.delete_media) {
     const token = await igToken();
