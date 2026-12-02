@@ -41,7 +41,8 @@ jobs:
           path: Static-Cuts-0.1.*.apk
           if-no-files-found: error
       - name: Publish the download link
-        if: github.event_name != 'pull_request'
+        # Only builds of main (or started by hand) go to the download link.
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest

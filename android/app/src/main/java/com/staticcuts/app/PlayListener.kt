@@ -10,19 +10,30 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import org.json.JSONObject
 import java.time.Instant
+import java.util.concurrent.Executors
 
 // Notices what music apps are playing (Spotify, local files in Spotify, other
 // players) through Android's media sessions, and logs a play once you've
 // listened long enough: half the song or 4 minutes, and only songs over 30
 // seconds (the usual scrobbling rule). Runs while the app has notification
 // access; it reads only what's playing, never notification text.
+// With "now playing info" on, it also shows a quiet notification saying what
+// the song is in the archive ("Leaked 2019 · 3 other versions").
 class PlayListener : NotificationListenerService() {
     private var sessions: MediaSessionManager? = null
     // By session (Android hands out new controller objects for the same session).
     private val watched = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private val tracks = mutableMapOf<String, Current>() // by player app
     private val main = Handler(Looper.getMainLooper())
+    private val lookups = Executors.newSingleThreadExecutor()
+    // "artist|title" -> the song in the archive (or not found), so a song
+    // played again isn't looked up again.
+    private val cards = object : LinkedHashMap<String, JSONObject>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>?) = size > 200
+    }
+    private var shown: String? = null
 
     private data class Current(
         val artist: String, val title: String, val album: String?, val durationMs: Long,
@@ -97,6 +108,7 @@ class PlayListener : NotificationListenerService() {
         if (playing && t.playingSince < 0) t.playingSince = clock
         if (!playing && t.playingSince >= 0) { t.listenedMs += clock - t.playingSince; t.playingSince = -1 }
         PlayQueue.prefs(this).edit().putString("nowPlaying", if (playing) "$artist — $title" else null).apply()
+        if (playing) nowInfo(artist, title) else if (shown == "$artist|$title") hideInfo()
         check(app)
     }
 
@@ -112,10 +124,49 @@ class PlayListener : NotificationListenerService() {
                      else heard >= 60_000 // length unknown: a minute counts
         if (!enough) return
         t.logged = true
+        // Scrobbling switched off in Settings (the phone stays linked for the rest).
+        if (!PlayQueue.prefs(this).getBoolean("scrobbleOn", true)) return
         PlayQueue.add(this, t.artist, t.title, t.album, t.durationMs, heard, t.startedAt, app)
     }
 
+    // ---- now playing info
+    private fun nowInfo(artist: String, title: String) {
+        val k = "$artist|$title"
+        if (!PlayQueue.prefs(this).getBoolean("nowInfo", false) || Phone.key(this) == null) { if (shown != null) hideInfo(); return }
+        if (shown == k) return
+        shown = k
+        val ctx = applicationContext
+        lookups.execute {
+            val card = synchronized(cards) { cards[k] } ?: (Phone.call(ctx, JSONObject().put("action", "lookup").put("artist", artist).put("title", title))
+                ?.also { c -> synchronized(cards) { cards[k] = c } } ?: return@execute)
+            main.post {
+                if (shown != k) return@post
+                if (!card.optBoolean("found")) { Notifier.cancel(ctx, Notifier.NOW_ID); return@post }
+                Notifier.post(ctx, Notifier.NOW_ID, Notifier.NOW, "${card.optString("title")} · ${card.optString("artist")}",
+                    describe(card), "/song/" + card.optString("track_id"), ongoing = true)
+            }
+        }
+    }
+
+    private fun hideInfo() {
+        shown = null
+        Notifier.cancel(this, Notifier.NOW_ID)
+    }
+
+    // "Leaked 2019 · 3 other versions · in the archive"
+    private fun describe(c: JSONObject): String {
+        val status = c.optString("status").replaceFirstChar { it.uppercase() }
+        val year = if (c.isNull("year")) null else c.optInt("year")
+        val v = c.optInt("versions")
+        return listOfNotNull(
+            if (year != null && year > 0) "$status $year" else status,
+            if (v > 0) "$v other version${if (v == 1) "" else "s"}" else null,
+            c.optString("album").takeIf { it.isNotBlank() && !c.isNull("album") },
+        ).joinToString(" · ")
+    }
+
     private fun finish(app: String) {
+        tracks[app]?.let { if (shown == "${it.artist}|${it.title}") hideInfo() }
         check(app)
         tracks.remove(app)
     }

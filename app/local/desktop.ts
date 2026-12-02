@@ -8,6 +8,13 @@
 //
 // On the website none of this exists (no window.__TAURI__) and the page works
 // as before.
+//
+// The Static-Cuts Android app (android/) does the same job on a phone
+// (owner, 2 Dec): the same two folders (picked with Android's folder picker),
+// new songs noticed while the app is open and when it opens, files read
+// through the app (/__app/watched) and written back through its bridge
+// (window.StaticCutsApp, lc* methods). No tray, start-up or self-update
+// there: the app has its own update prompt.
 
 type Invoke = (cmd: string, args?: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>;
 type Listen = (event: string, cb: (e: { payload: unknown }) => void) => Promise<() => void>;
@@ -20,38 +27,109 @@ function tauri(): TauriGlobal | null {
 
 export const inDesktopApp = () => tauri() !== null;
 
+// ---- Android app
+type PhoneLc = {
+  lcFolders(): string; lcChoose(which: string, id: string): void; lcList(id: string): void;
+  lcWrite(path: string, b64: string, first: boolean, last: boolean): string; lcTidied(count: number, failed: number): void;
+  lcTakePending(): string;
+  version(): string;
+};
+function phone(): PhoneLc | null {
+  if (typeof window === "undefined") return null;
+  const b = (window as unknown as { StaticCutsApp?: Partial<PhoneLc> }).StaticCutsApp;
+  return b && typeof b.lcFolders === "function" ? (b as PhoneLc) : null;
+}
+// The Android app with Local Cuts in it (older app versions don't have it).
+export const inPhoneApp = () => phone() !== null;
+// Local Cuts can run automatically here: the Windows app or the Android app.
+export const autoKind = (): "windows" | "android" | null => (tauri() ? "windows" : phone() ? "android" : null);
+
+// An answer the app sends back later (folder picker, folder listing).
+function phoneAsync<T>(start: (id: string) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const id = Math.random().toString(36).slice(2);
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail as { id: string; ok: boolean; value?: T; error?: string };
+      if (d?.id !== id) return;
+      window.removeEventListener("staticcuts-app-result", on);
+      if (d.ok) resolve(d.value as T); else reject(new Error(d.error ?? "The app couldn't do that."));
+    };
+    window.addEventListener("staticcuts-app-result", on);
+    start(id);
+  });
+}
+function toB64(b: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const androidDesk = {
+  folders: async (): Promise<Folders> => JSON.parse(phone()!.lcFolders()) as Folders,
+  choose: (which: "watch" | "library") => phoneAsync<Folders>((id) => phone()!.lcChoose(which, id)),
+  list: () => phoneAsync<string[]>((id) => phone()!.lcList(id)),
+  file: async (rel: string): Promise<File> => {
+    const r = await fetch(`/__app/watched?rel=${encodeURIComponent(rel)}`);
+    if (!r.ok) throw new Error(`Couldn't read ${rel}`);
+    return new File([await r.blob()], rel.split("/").pop() || rel);
+  },
+  // New songs wait in the app until this page takes them: straight away, and
+  // whenever the app says more arrived.
+  onNewFiles: async (cb: (rels: string[]) => void) => {
+    const take = () => {
+      try { const rels = JSON.parse(phone()!.lcTakePending()) as string[]; if (rels.length) cb(rels); } catch { /* fine */ }
+    };
+    window.addEventListener("staticcuts-new-files", take);
+    take();
+    return () => window.removeEventListener("staticcuts-new-files", take);
+  },
+  write: async (path: string, blob: Blob) => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const CH = 768 * 1024;
+    for (let i = 0; i === 0 || i < bytes.length; i += CH) {
+      const err = phone()!.lcWrite(path, toB64(bytes.subarray(i, i + CH)), i === 0, i + CH >= bytes.length);
+      if (err) throw new Error(err);
+    }
+  },
+};
+
 export type Folders = { watch: string | null; library: string | null };
 
 // Files are named by their path inside the watched folder ("Carti/x.mp3").
 export const desktop = {
-  folders: async (): Promise<Folders> => (await tauri()!.core.invoke("get_folders")) as Folders,
-  choose: async (which: "watch" | "library"): Promise<Folders> => (await tauri()!.core.invoke("choose_folder", { which })) as Folders,
+  folders: async (): Promise<Folders> => tauri() ? (await tauri()!.core.invoke("get_folders")) as Folders : androidDesk.folders(),
+  choose: async (which: "watch" | "library"): Promise<Folders> => tauri() ? (await tauri()!.core.invoke("choose_folder", { which })) as Folders : androidDesk.choose(which),
   // Every song already in the watched folder.
-  list: async (): Promise<string[]> => (await tauri()!.core.invoke("list_watched")) as string[],
+  list: async (): Promise<string[]> => tauri() ? (await tauri()!.core.invoke("list_watched")) as string[] : androidDesk.list(),
   // One song from the watched folder, as a File the page can read.
   file: async (rel: string): Promise<File> => {
+    if (!tauri()) return androidDesk.file(rel);
     const bytes = (await tauri()!.core.invoke("read_watched", { rel })) as ArrayBuffer;
     return new File([bytes], rel.split("/").pop() || rel);
   },
   // New songs that have finished arriving (the app waits until a file has
   // stopped growing, so half-downloaded files aren't picked up).
-  onNewFiles: (cb: (rels: string[]) => void) =>
+  onNewFiles: (cb: (rels: string[]) => void) => !tauri() ? androidDesk.onNewFiles(cb) :
     tauri()!.event.listen("local-cuts://new-files", (e) => cb((e.payload as string[]) ?? [])),
   // Start with Windows (quietly, in the tray).
-  autostart: async (): Promise<boolean> => (await tauri()!.core.invoke("get_autostart")) as boolean,
+  autostart: async (): Promise<boolean> => tauri() ? (await tauri()!.core.invoke("get_autostart")) as boolean : false,
   setAutostart: async (on: boolean): Promise<boolean> => (await tauri()!.core.invoke("set_autostart", { on })) as boolean,
   // A Windows notification after a batch ("3 new songs tidied…").
-  tidied: (count: number, failed: number) => tauri()!.core.invoke("tidied", { count, failed }).catch(() => {}),
+  tidied: (count: number, failed: number) => {
+    if (!tauri()) { try { phone()?.lcTidied(count, failed); } catch { /* fine */ } return Promise.resolve(); }
+    return tauri()!.core.invoke("tidied", { count, failed }).catch(() => {});
+  },
   // A newer app version already downloaded (its version), or null. Older
   // installs don't have these commands; they just answer null.
   updateReady: async (): Promise<string | null> => {
+    if (!tauri()) return null;
     try { return ((await tauri()!.core.invoke("update_status")) as string | null) ?? null; } catch { return null; }
   },
-  onUpdateReady: (cb: (version: string) => void) =>
+  onUpdateReady: (cb: (version: string) => void) => !tauri() ? Promise.resolve(() => {}) :
     tauri()!.event.listen("local-cuts://update-ready", (e) => cb(String(e.payload ?? ""))),
   installUpdate: () => tauri()!.core.invoke("install_update"),
   // This app's version (null on installs too old to say).
   appVersion: async (): Promise<string | null> => {
+    if (!tauri()) { try { return phone()?.version() ?? null; } catch { return null; } }
     try { return (await tauri()!.core.invoke("app_version")) as string; } catch { return null; }
   },
   // Look for an update now: the version downloaded and waiting, or null if
@@ -81,6 +159,7 @@ export type AiStatus = { ollama: boolean; models: string[]; pc: string; appTooOl
 // Writes the tidy library into the library folder ("Static-Cuts/Artist/Album/x.mp3").
 export class LibraryWriter {
   async add(path: string, blob: Blob) {
+    if (!tauri()) return androidDesk.write(path, blob);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     await tauri()!.core.invoke("write_library", bytes, { headers: { "x-path": encodeURIComponent(path) } });
   }

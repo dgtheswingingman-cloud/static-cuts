@@ -93,8 +93,8 @@ function SubmitForm() {
   const [parentSuggestionsOpen, setParentSuggestionsOpen] = useState(false);
 
   const [artistName, setArtistName] = useState(prefillNewArtistName);
-  const [trackTitle, setTrackTitle] = useState("");
-  const [trackUrl, setTrackUrl] = useState("");
+  const [trackTitle, setTrackTitle] = useState(sp("title"));
+  const [trackUrl, setTrackUrl] = useState(sp("url"));
   const [versionTitle, setVersionTitle] = useState("");
   const [versionUrl, setVersionUrl] = useState("");
   const [newStatus, setNewStatus] = useState("");

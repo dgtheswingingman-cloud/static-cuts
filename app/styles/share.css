@@ -1,0 +1,11 @@
+/* ===================== Share to Static-Cuts (/share) ===================== */
+.sh-page { max-width: 720px !important; padding-bottom: 60px; }
+.sh-title { font-size: clamp(2.2rem, 8vw, 3.6rem); margin: 8px 0 0; }
+.sh-lead { font-family: var(--font-mono), monospace; font-size: 0.8rem; color: var(--smoke); margin: 6px 0 18px; }
+.sh-form { display: flex; gap: 8px; margin-bottom: 18px; }
+.sh-input { flex: 1; min-width: 0; padding: 10px 12px; border: 1.5px solid var(--hair-strong); border-radius: 6px; background: var(--surface); color: var(--bone); font: inherit; font-size: 0.9rem; }
+.sh-input:focus { outline: none; border-color: var(--accent); }
+.sh-miss { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 14px 16px; background: color-mix(in srgb, var(--void) 80%, transparent); }
+.sh-miss p { margin: 0 0 12px; color: var(--bone); }
+.sh-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-second { border-color: var(--hair-strong); }

@@ -35,7 +35,7 @@ import { readCover, readDetails, type FileDetails } from "./details";
 import { canTag, makeZip, safeName, tidiedCopy, withCode, type NewTags } from "./write";
 import { canPickFolder, pickFolder, pickZipFile, ZipToDisk } from "./zip";
 import { setLocalFile } from "./store";
-import { desktop, doneSet, inDesktopApp, LibraryWriter, markDone, type Folders } from "./desktop";
+import { autoKind, desktop, doneSet, LibraryWriter, markDone, type Folders } from "./desktop";
 import { thumb } from "@/lib/thumb";
 import Missing from "../components/Missing";
 
@@ -711,9 +711,12 @@ export default function LocalCutsPage() {
   // In the Static-Cuts desktop app: new songs in the watched folder are read,
   // matched and tidied like a dropped folder, then written straight into the
   // library folder (no review step; every batch also gets a changes list).
-  // Premium only, like saving.
+  // Premium only, like saving. The Android app does the same (kind
+  // "android"): no tray or start-up there, and it has its own updates.
   const [desk, setDesk] = useState(false);
-  useEffect(() => { setDesk(inDesktopApp()); }, []);
+  const [kind, setKind] = useState<"windows" | "android" | null>(null);
+  useEffect(() => { const k = autoKind(); setKind(k); setDesk(k !== null); }, []);
+  const onPhone = kind === "android";
   const [folders, setFolders] = useState<Folders | null>(null);
   const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
@@ -738,6 +741,7 @@ export default function LocalCutsPage() {
     if (!desk) return;
     desktop.appVersion().then(setAppVer);
     desktop.folders().then(setFolders).catch((e) => setDeskErr(String(e)));
+    if (autoKind() === "android") return;
     desktop.autostart().then(setAutostart).catch(() => {});
     desktop.updateReady().then(setUpdate);
     let off: (() => void) | undefined;
@@ -947,7 +951,7 @@ export default function LocalCutsPage() {
             <button className="lc-second" disabled={busy} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose"}</button>
           </div>
           <div className="lc-desk-row">
-            <b>2. Where the tidy copies go</b><span>{folders?.library ?? "Choose a different folder, e.g. a new \"Music library\" folder"}</span>
+            <b>2. Where the tidy copies go</b><span>{folders?.library ?? (onPhone ? "Choose a different folder, e.g. your Music folder" : "Choose a different folder, e.g. a new \"Music library\" folder")}</span>
             <button className="lc-second" disabled={busy} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
           </div>
           <p className="lc-desk-status">
@@ -955,21 +959,22 @@ export default function LocalCutsPage() {
               : !folders?.watch || !folders?.library ? <>Once both are chosen, every new song that arrives in folder 1 gets a tidied copy in a &ldquo;Static-Cuts&rdquo; folder inside folder 2, automatically. The original stays where it is, untouched.</>
               : busy ? <>Tidying new songs…</>
               : queued ? <>{queued} song{queued === 1 ? "" : "s"} waiting…</>
+              : onPhone ? <>Watching for new songs: they&apos;re tidied while the app is open, and whenever you open it (you&apos;ll get a notification when there are new ones). In Spotify, turn on Settings → Local files → Show audio files from this device.</>
               : <>Watching for new songs. Closing this window keeps it running in the tray.</>}
           </p>
           {premium && folders?.watch && folders?.library && (
             <button className="lc-second" disabled={busy} onClick={() => tidyExisting(false)}>Tidy what&apos;s already in the folder</button>
           )}
-          <label className="lc-share">
+          {!onPhone && <label className="lc-share">
             <input type="checkbox" checked={autostart}
               onChange={async (e) => { try { setAutostart(await desktop.setAutostart(e.target.checked)); } catch (err) { setDeskErr(String(err)); } }} />
             <span><b>Start with Windows</b>: open quietly in the tray when your computer starts, so new music is always tidied.</span>
-          </label>
-          <p className="lc-desk-ver">
+          </label>}
+          {!onPhone && <p className="lc-desk-ver">
             App version {appVer ?? "(an older one)"} ·{" "}
             <button className="inline-link-btn" disabled={checking} onClick={checkForUpdate}>{checking ? "Checking…" : "Check for updates"}</button>
             {updMsg && <> · {updMsg}{/static-cuts\.com\/desktop/.test(updMsg) && <> <Link className="text-link" href="/desktop">Get it</Link></>}</>}
-          </p>
+          </p>}
           {deskMsg && (
             <p className="lc-desk-msg">
               {deskMsg}
@@ -978,7 +983,7 @@ export default function LocalCutsPage() {
           )}
           {deskErr && <p className="lc-desk-err">{deskErr}</p>}
           {deskLog.length > 0 && <ul className="lc-desk-log">{deskLog.map((l, i) => <li key={i}>{l}</li>)}</ul>}
-          {isRealAdmin && (
+          {isRealAdmin && !onPhone && (
             <p className="lc-desk-nix">NIX on this PC (free AI for NIX&apos;s jobs): switch on Admin mode, then <Link className="text-link" href="/control?tab=nix&view=ai">Control room → NIX</Link>. Once it&apos;s on it keeps running with Admin mode off.</p>
           )}
         </div>
@@ -992,10 +997,11 @@ export default function LocalCutsPage() {
       )}
 
       {/* ---------------------------------------------------------------- drop */}
-      {desk && user && (stage === "idle" || stage === "ready" || stage === "saved") && !results && (
+      {desk && !onPhone && user && (stage === "idle" || stage === "ready" || stage === "saved") && !results && (
         <p className="lc-desk-or">Or tidy a folder once, by hand (like on the website):</p>
       )}
-      {(stage === "idle" || stage === "ready" || stage === "saved") && user && !results && (
+      {/* In the phone app the folders above do it (a phone can't hand over a whole folder here). */}
+      {(stage === "idle" || stage === "ready" || stage === "saved") && user && !results && !onPhone && (
         <label className={`lc-drop ${hover ? "is-over" : ""}`}
           onDragOver={(e) => { e.preventDefault(); setHover(true); }}
           onDragLeave={() => setHover(false)}
