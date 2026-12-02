@@ -590,7 +590,8 @@ async function importSource(sourceId: string, userId: string, onTimer = false) {
   if (onTimer && before) {
     const changed = Object.keys({ ...before, ...now }).filter((f) => (before[f] ?? "") !== (now[f] ?? ""));
     if (changed.length) {
-      const wasRead = Number(src.last_result?.read ?? 0);
+      // How many songs the old reading still finds on today's sheet.
+      const wasRead = readSongs(rows, mapping).songs.length;
       const enough = (m: Mapping) => readSongs(rows, m).songs.length >= Math.max(1, Math.floor(wasRead * 0.8));
       let fix: { mapping: Mapping; notes: string[] } | null = repairColumns(rows, mapping, before);
       if (!fix || !enough(fix.mapping)) {
