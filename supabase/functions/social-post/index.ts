@@ -26,7 +26,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
-import { REEL_H, REEL_W, stillVideo } from "./reel.ts";
+import { glitchVideo, REEL_H, REEL_W, stillVideo } from "./reel.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = "https://static-cuts.com";
@@ -242,7 +242,9 @@ async function reelUrl(p: Due, n: number): Promise<string> {
     canvas.composite(pic.resize(REEL_W, Image.RESIZE_AUTO), 0, Math.round((REEL_H - Math.round(pic.height * REEL_W / pic.width)) / 2));
     frames.push(new Uint8Array(canvas.bitmap.buffer));
   }
-  const video = stillVideo(frames, n === 1 ? 15 : Math.max(5, Math.round(15 / n)));
+  // One picture: a little glitch movement over it. Several: shown in turn.
+  const top = Math.round((REEL_H - 1350) / 2);
+  const video = n === 1 ? glitchVideo(frames[0], 15, top, 1350) : stillVideo(frames, Math.max(5, Math.round(15 / n)));
   const path = `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}.mp4`;
   const { error } = await db.storage.from("social").upload(path, video, { contentType: "video/mp4", upsert: true });
   if (error) throw new Error(`video upload: ${error.message}`);
@@ -251,24 +253,29 @@ async function reelUrl(p: Due, n: number): Promise<string> {
 
 const soundLine = (a: Audio) => `🎵 ${a.exact ? "" : "Sound: "}${a.title} – ${a.artist}`;
 
-async function reelContainer(p: Due, token: string, userId: string, a: Audio): Promise<string> {
+async function reelContainer(p: Due, token: string, userId: string, a: Audio | null): Promise<string> {
   const n = SLIDES[p.kind]?.ig ?? 1;
   const video = await reelUrl(p, n);
   const cover = await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-1`);
   const tags = p.caption.lastIndexOf("\n\n#");
-  const caption = tags >= 0 ? `${p.caption.slice(0, tags)}\n\n${soundLine(a)}${p.caption.slice(tags)}` : `${p.caption}\n\n${soundLine(a)}`;
-  const id = (await ig(`/${userId}/media`, token, {
-    media_type: "REELS", video_url: video, cover_url: cover, share_to_feed: "true", caption,
-    audio_configuration: JSON.stringify({ audio_id: a.id, audio_volume: 100, video_volume: 0 }),
-  })).id;
+  const caption = !a ? p.caption
+    : tags >= 0 ? `${p.caption.slice(0, tags)}\n\n${soundLine(a)}${p.caption.slice(tags)}` : `${p.caption}\n\n${soundLine(a)}`;
+  const params: Record<string, string> = { media_type: "REELS", video_url: video, cover_url: cover, share_to_feed: "true", caption };
+  if (a) params.audio_configuration = JSON.stringify({ audio_id: a.id, audio_volume: 100, video_volume: 0 });
+  const id = (await ig(`/${userId}/media`, token, params)).id;
   await waitReady(id, token, 60);
   return id;
 }
 
+// Owner (2 Dec): the one-picture daily posts go out as Reels, with the glitch
+// movement; he adds the song himself afterwards in the app if Instagram had
+// none. The others are Reels only when Instagram has a song for them.
+const ALWAYS_REEL = new Set(["song_of_day", "on_this_day"]);
+
 async function postInstagram(p: Due, token: string, userId: string): Promise<string> {
-  // With a song: a Reel. If anything about the Reel fails, the picture post still goes out.
+  // A Reel. If anything about the Reel fails, the picture post still goes out.
   const a = await pickAudio(token, userId, p.id).catch(() => null);
-  if (a) {
+  if (a || ALWAYS_REEL.has(p.kind)) {
     try {
       const creation = await reelContainer(p, token, userId, a);
       return String((await ig(`/${userId}/media_publish`, token, { creation_id: creation })).id ?? "");
@@ -311,7 +318,7 @@ Deno.serve(async (req) => {
       const fb = isFbToken(token);
       const a = await pickAudio(token, uid, pid);
       const songs = await postSongs(pid);
-      if (!ask.reel_test || !a) return json({ ok: true, facebook_token: fb, songs, audio: a, search: audioNote });
+      if (!ask.reel_test) return json({ ok: true, facebook_token: fb, songs, audio: a, search: audioNote });
       const { data: row } = await db.from("social_posts").select("id,kind,post_date,captions").eq("id", pid).maybeSingle();
       const p: Due = { id: row!.id, kind: row!.kind, post_date: row!.post_date, caption: (row!.captions as Record<string, string>)?.instagram ?? "" };
       const started = Date.now();
