@@ -526,12 +526,13 @@ export type ListeningData = {
 
 // Shift a few horizontal strips sideways, only inside the given bands (the
 // title and the red bars), so the glitch never scrambles names or numbers.
-function sliceGlitch(ctx: Ctx, zones: [number, number][], bands = 3) {
+// Kept small (a few pixels high, a short shift) so the words stay readable.
+function sliceGlitch(ctx: Ctx, zones: [number, number][], bands = 2) {
   for (const [top, bottom] of zones) {
     for (let i = 0; i < bands; i++) {
-      const h = 6 + Math.floor(Math.random() * 22);
+      const h = 4 + Math.floor(Math.random() * 10);
       const y = Math.floor(top + Math.random() * Math.max(1, bottom - top - h));
-      const dx = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 40);
+      const dx = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 16);
       try { ctx.putImageData(ctx.getImageData(0, y, W, h), dx, y); } catch { /* a picture blocked reading */ }
     }
   }
@@ -576,7 +577,7 @@ export async function yearHijack(d: ListeningData): Promise<Blob | null> {
   box(ctx, "[ NOW COUNTED ]", 66, y + 72, { font: `700 26px ${f.mono}`, fg: accent, border: accent, bg: "#070707", h: 46 });
   hijackBar(ctx, f, "STATIC-CUTS// WAS HERE", 1500);
   linkBox(ctx, f, d.url, 1620, accent);
-  sliceGlitch(ctx, [[150, 204], [t1 + 10, t1 + 400], [1500, 1554]]);
+  sliceGlitch(ctx, [[t1 + 10, t1 + 400]]);
   finish(ctx, accent);
   return toBlob(c);
 }
@@ -611,7 +612,7 @@ async function playList(d: ListeningData, songs: ListeningSong[], bar: string, t
     if (s.status) tx2 += statusTag(ctx, f, s.status, tx, ry + 148, 22, 38) + 14;
     box(ctx, plays(s.plays), tx2, ry + 148, { font: `700 22px ${f.mono}`, fg: accent, border: accent, h: 38, padX: 12 });
   });
-  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  sliceGlitch(ctx, [[t0, tEnd]]);
   finish(ctx, accent);
   return toBlob(c);
 }
@@ -666,7 +667,7 @@ export async function yearMissed(d: ListeningData): Promise<Blob | null> {
     box(ctx, plays(s.plays), bx, ty, { font: `700 22px ${f.mono}`, fg: "#070707", bg: accent, h: 38, padX: 12 });
   }
   linkBox(ctx, f, "COUNTED FROM LAST.FM · STATIC-CUTS.COM", 1600, accent);
-  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  sliceGlitch(ctx, [[t0, tEnd]]);
   finish(ctx, accent);
   return toBlob(c);
 }
@@ -701,7 +702,7 @@ export async function yearDeepCut(d: ListeningData): Promise<Blob | null> {
     const w = box(ctx, label, 64, y + 90, { font: `italic 52px ${f.display}`, fg: "#070707", bg: BONE, h: 80, padX: 24 });
     box(ctx, `YOU: ${plays(s.plays)}`, 64 + w + 16, y + 100, { font: `700 26px ${f.mono}`, fg: accent, border: accent, h: 60, padX: 14 });
   }
-  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  sliceGlitch(ctx, [[t0, tEnd]]);
   finish(ctx, accent);
   return toBlob(c);
 }
@@ -721,7 +722,7 @@ export async function yearUnwrapped(d: ListeningData): Promise<Blob | null> {
   if (logo) { const w = 420, h = (logo.height / logo.width) * w; ctx.drawImage(logo, 64, y + 450, w, h); }
   hijackBar(ctx, f, "UNWRAP YOURS AT STATIC-CUTS.COM", 1500);
   linkBox(ctx, f, "UNWRAP YOURS AT STATIC-CUTS.COM/YEAR", 1620, accent);
-  sliceGlitch(ctx, [[150, 204], [y - 160, y + 220], [1500, 1554]]);
+  sliceGlitch(ctx, [[y - 160, y + 220]]);
   finish(ctx, accent);
   return toBlob(c);
 }
