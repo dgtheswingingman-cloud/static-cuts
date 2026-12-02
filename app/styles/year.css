@@ -52,3 +52,15 @@
   .yr-tiles { grid-template-columns: 1fr 1fr; }
   .yr-tile-n { font-size: 1.6rem; }
 }
+
+/* Your year, unwrapped: the hijacked look (red bars, terminal mono). */
+.yr-play-hijack { border-color: #ff3355; box-shadow: 0 0 30px rgba(255, 51, 85, 0.18);
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 6px), color-mix(in srgb, var(--void) 85%, transparent); }
+.yr-play-hijack .yr-play-kicker { color: #ff3355; }
+.yr-hijack { border: 1.5px solid #ff3355; border-radius: 10px; overflow: hidden; margin-bottom: 18px; background: color-mix(in srgb, var(--void) 85%, transparent); }
+.yr-hijack-bar { background: #ff3355; color: #070707; font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.7rem; letter-spacing: 0.2em; padding: 6px 12px; white-space: nowrap; overflow: hidden; }
+.yr-hijack p { margin: 14px 16px 10px; color: var(--bone); line-height: 1.5; }
+.yr-hijack .tab { display: inline-block; margin: 0 16px 16px; }
+.yr-head-sub { margin-top: 32px; }
+.yr-sub-title { margin: 0; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; font-size: 1.5rem; text-transform: uppercase; color: var(--bone); }
+.yr-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--smoke); }

@@ -506,6 +506,226 @@ export async function yearOutro(d: YearData): Promise<Blob | null> {
   return toBlob(c);
 }
 
+// ---------------------------------------------------------------- listening
+// Your year by plays, from Last.fm. Spotify sends plays of local files there
+// too, so the leaks people play count here, unlike in Spotify's own recap.
+// Styled as Static-Cuts breaking into that recap (owner, 2 Dec: "work with
+// it and abuse it to our advantage"), in our own type and colours only: no
+// other app's logo or look.
+export type ListeningSong = { title: string; artist: string; plays: number; status: string | null; cover: string | null };
+export type ListeningData = {
+  year: number; name: string; accent?: string | null; url: string;
+  totalPlays: number; topSongs: ListeningSong[];
+  // Songs that were never officially out (leaks, snippets, unreleased): what
+  // people play from local files.
+  offGrid: ListeningSong[]; offGridPlays: number;
+  // Your favourite artist's song you played that fewest people listen to
+  // (Last.fm listeners; null: so rare it isn't in their top 1000).
+  favArtist: string | null; deepCut: (ListeningSong & { listeners: number | null }) | null;
+};
+
+// Shift a few horizontal strips sideways, only inside the given bands (the
+// title and the red bars), so the glitch never scrambles names or numbers.
+function sliceGlitch(ctx: Ctx, zones: [number, number][], bands = 3) {
+  for (const [top, bottom] of zones) {
+    for (let i = 0; i < bands; i++) {
+      const h = 6 + Math.floor(Math.random() * 22);
+      const y = Math.floor(top + Math.random() * Math.max(1, bottom - top - h));
+      const dx = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 40);
+      try { ctx.putImageData(ctx.getImageData(0, y, W, h), dx, y); } catch { /* a picture blocked reading */ }
+    }
+  }
+}
+function terminal(ctx: Ctx, f: Fonts, lines: string[], x: number, y: number, accent: string, size = 30) {
+  ctx.font = `700 ${size}px ${f.mono}`; ctx.textAlign = "left";
+  lines.forEach((l, i) => {
+    ctx.fillStyle = i === lines.length - 1 ? accent : "rgba(237,237,237,0.75)";
+    ctx.fillText(`> ${l}`, x, y + i * (size * 1.5));
+  });
+  return y + lines.length * size * 1.5;
+}
+function hijackBar(ctx: Ctx, f: Fonts, text: string, y: number) {
+  ctx.fillStyle = RED; ctx.fillRect(0, y, W, 54);
+  ctx.fillStyle = "#070707"; ctx.font = `700 26px ${f.mono}`; ctx.textAlign = "left";
+  ctx.save(); ctx.letterSpacing = "6px";
+  let t = ""; while (ctx.measureText(t).width < W + 200) t += `${text}  ///  `;
+  ctx.fillText(t, -20, y + 37); ctx.restore();
+}
+const plays = (n: number) => `${n0(n)} PLAY${n === 1 ? "" : "S"}`;
+
+// 1. The break-in: SIGNAL HIJACKED, then YOUR YEAR, UNWRAPPED.
+export async function yearHijack(d: ListeningData): Promise<Blob | null> {
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, "SIGNAL HIJACKED", 150);
+  let y = topBar(ctx, f, d.name, accent, String(d.year));
+  y = terminal(ctx, f, [
+    "intercepting year-end recap...",
+    "access granted",
+    "reading listening history",
+    `${n0(d.totalPlays)} plays found`,
+    `${n0(d.offGridPlays)} plays they never counted`,
+  ], 70, y + 90, accent);
+  const t1 = y + 80;
+  glitchText(ctx, "YOUR YEAR,", 64, t1 + 170, `italic ${fitText(ctx, "YOUR YEAR,", (z) => `italic ${z}px ${f.display}`, W - 128, 200, 90)}px ${f.display}`, BONE, 9);
+  glitchText(ctx, "UNWRAPPED//", 64, t1 + 370, `italic ${fitText(ctx, "UNWRAPPED//", (z) => `italic ${z}px ${f.display}`, W - 128, 200, 90)}px ${f.display}`, BONE, 9);
+  y = t1 + 450;
+  ctx.fillStyle = BONE; ctx.font = `30px ${f.mono}`; ctx.textAlign = "left";
+  ctx.fillText("The leaks, the local files, the songs", 70, y);
+  ctx.fillText("that were never on streaming:", 70, y + 46);
+  box(ctx, "[ NOW COUNTED ]", 66, y + 72, { font: `700 26px ${f.mono}`, fg: accent, border: accent, bg: "#070707", h: 46 });
+  hijackBar(ctx, f, "STATIC-CUTS// WAS HERE", 1500);
+  linkBox(ctx, f, d.url, 1620, accent);
+  sliceGlitch(ctx, [[150, 204], [t1 + 10, t1 + 400], [1500, 1554]]);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
+// A top-five list of songs by plays.
+async function playList(d: ListeningData, songs: ListeningSong[], bar: string, title: string, sub: string) {
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, bar, 150);
+  let y = topBar(ctx, f, d.name, accent, String(d.year));
+  const t0 = y + 30;
+  y = big(ctx, f, title, t0, W - 128, 190);
+  ctx.fillStyle = SMOKE; ctx.font = `28px ${f.mono}`; ctx.textAlign = "left";
+  ctx.save(); ctx.letterSpacing = "5px"; ctx.fillText(clipText(ctx, sub, W - 136), 68, y + 50); ctx.restore();
+  const tEnd = y;
+  y += 90;
+  const list = songs.slice(0, 5);
+  const imgs = await Promise.all(list.map((x) => loadImage(x.cover)));
+  const rowH = 222;
+  list.forEach((s, i) => {
+    const ry = y + i * rowH;
+    ctx.fillStyle = hexA(accent, 0.6); ctx.fillRect(64 + 12, ry + 12, 190, 190);
+    thumbOr(ctx, f, imgs[i], 64, ry, 190, 190, s.title, accent);
+    const tx = 290, tw = W - 64 - tx;
+    ctx.fillStyle = BONE; ctx.textAlign = "left"; ctx.font = `italic 30px ${f.display}`;
+    ctx.fillText(String(i + 1).padStart(2, "0"), tx, ry + 36);
+    ctx.font = `700 38px ${f.mono}`;
+    ctx.fillText(clipText(ctx, s.title.toUpperCase(), tw), tx, ry + 84);
+    ctx.fillStyle = SMOKE; ctx.font = `30px ${f.mono}`;
+    ctx.fillText(clipText(ctx, s.artist, tw), tx, ry + 128);
+    let tx2 = tx;
+    if (s.status) tx2 += statusTag(ctx, f, s.status, tx, ry + 148, 22, 38) + 14;
+    box(ctx, plays(s.plays), tx2, ry + 148, { font: `700 22px ${f.mono}`, fg: accent, border: accent, h: 38, padX: 12 });
+  });
+  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
+// 2. Most played overall.
+export const yearOnRepeat = (d: ListeningData) =>
+  playList(d, d.topSongs, "INTERCEPTED", "ON REPEAT//", "YOUR MOST PLAYED · LOCAL FILES COUNT");
+
+// 3. Most played songs that were never officially out: the local files.
+export const yearOffGrid = (d: ListeningData) =>
+  playList(d, d.offGrid, "NOT ON STREAMING", "OFF THE GRID//", "YOUR MOST PLAYED LEAKS · LOCAL FILES");
+
+// 4. What Spotify missed: how much of your listening it couldn't count.
+export async function yearMissed(d: ListeningData): Promise<Blob | null> {
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, "WHAT THEY DIDN'T COUNT", 150);
+  let y = topBar(ctx, f, d.name, accent, String(d.year));
+  const t0 = y + 30;
+  y = big(ctx, f, "WHAT SPOTIFY", t0, W - 128, 170);
+  y = big(ctx, f, "MISSED//", y + 10, W - 128, 170);
+  const tEnd = y;
+  const pct = d.totalPlays ? Math.round((d.offGridPlays / d.totalPlays) * 100) : 0;
+  const value = `${pct < 1 && d.offGridPlays ? "<1" : pct}%`;
+  y += 70;
+  ctx.fillStyle = accent; ctx.fillRect(64, y + 20, 12, 250);
+  glitchText(ctx, value, 120, y + 240, `italic 280px ${f.display}`, BONE, 6);
+  ctx.fillStyle = BONE; ctx.font = `30px ${f.mono}`; ctx.textAlign = "left";
+  wrap(ctx, `of your plays were leaks and unreleased songs: ${n0(d.offGridPlays)} plays of ${n0(d.offGrid.length)} song${d.offGrid.length === 1 ? "" : "s"} that were never on Spotify to count.`, W - 220, 3)
+    .forEach((l, i) => ctx.fillText(l, 104, y + 340 + i * 44));
+  y += 520;
+  const s = d.offGrid[0];
+  if (s) {
+    ctx.fillStyle = SMOKE; ctx.font = `700 28px ${f.mono}`;
+    ctx.save(); ctx.letterSpacing = "5px"; ctx.fillText("YOUR MOST-PLAYED ONE", 68, y); ctx.restore();
+    y += 30;
+    const img = await loadImage(s.cover);
+    const cs = 300;
+    ctx.fillStyle = hexA(accent, 0.75); ctx.fillRect(64 + 18, y + 18, cs, cs);
+    thumbOr(ctx, f, img, 64, y, cs, cs, s.title, accent);
+    ctx.strokeStyle = BONE; ctx.lineWidth = 3; ctx.strokeRect(64, y, cs, cs);
+    const tx = 64 + cs + 50, tw = W - 64 - tx;
+    ctx.font = `italic 70px ${f.display}`;
+    const lines = wrap(ctx, s.title.toUpperCase(), tw, 2);
+    lines.forEach((l, i) => glitchText(ctx, l, tx, y + 70 + i * 74, `italic 70px ${f.display}`, BONE, 3));
+    let ty = y + 70 + (lines.length - 1) * 74 + 56;
+    ctx.fillStyle = SMOKE; ctx.font = `30px ${f.mono}`;
+    ctx.fillText(clipText(ctx, s.artist, tw), tx, ty);
+    ty += 30;
+    let bx = tx;
+    if (s.status) bx += statusTag(ctx, f, s.status, tx, ty, 22, 38) + 14;
+    box(ctx, plays(s.plays), bx, ty, { font: `700 22px ${f.mono}`, fg: "#070707", bg: accent, h: 38, padX: 12 });
+  }
+  linkBox(ctx, f, "COUNTED FROM LAST.FM · STATIC-CUTS.COM", 1600, accent);
+  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
+// The deep cut: your favourite artist's most niche song that you played.
+export async function yearDeepCut(d: ListeningData): Promise<Blob | null> {
+  const s = d.deepCut;
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, "DEEP CUT DETECTED", 150);
+  let y = topBar(ctx, f, d.name, accent, String(d.year));
+  const t0 = y + 30;
+  y = big(ctx, f, "DEEP CUT//", t0, W - 128, 190);
+  ctx.fillStyle = SMOKE; ctx.font = `28px ${f.mono}`; ctx.textAlign = "left";
+  ctx.save(); ctx.letterSpacing = "5px";
+  ctx.fillText(clipText(ctx, `YOUR MOST NICHE ${(d.favArtist ?? "").toUpperCase()}`, W - 136), 68, y + 50); ctx.restore();
+  const tEnd = y;
+  if (s) {
+    const img = await loadImage(s.cover);
+    const cs = 760, cx = 64, cy = y + 100;
+    ctx.fillStyle = hexA(accent, 0.75); ctx.fillRect(cx + 26, cy + 26, cs, cs);
+    thumbOr(ctx, f, img, cx, cy, cs, cs, s.title, accent);
+    ctx.strokeStyle = BONE; ctx.lineWidth = 4; ctx.strokeRect(cx, cy, cs, cs);
+    if (s.status) { ctx.save(); ctx.translate(cx + cs - 10, cy + 60); ctx.rotate(0.12); statusTag(ctx, f, s.status, 0, 0, 34, 60); ctx.restore(); }
+    y = cy + cs + 110;
+    const t = s.title.toUpperCase();
+    const size = fitText(ctx, t, (z) => `italic ${z}px ${f.display}`, W - 128, 110, 56);
+    glitchText(ctx, t, 64, y, `italic ${size}px ${f.display}`, BONE, 4);
+    ctx.fillStyle = SMOKE; ctx.font = `34px ${f.mono}`; ctx.textAlign = "left";
+    ctx.fillText(clipText(ctx, s.artist, W - 128), 64, y + 56);
+    const label = s.listeners === null ? "TOO RARE TO CHART" : `ONLY ${n0(s.listeners)} LISTENERS`;
+    const w = box(ctx, label, 64, y + 90, { font: `italic 52px ${f.display}`, fg: "#070707", bg: BONE, h: 80, padX: 24 });
+    box(ctx, `YOU: ${plays(s.plays)}`, 64 + w + 16, y + 100, { font: `700 26px ${f.mono}`, fg: accent, border: accent, h: 60, padX: 14 });
+  }
+  sliceGlitch(ctx, [[150, 204], [t0, tEnd]], 2);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
+// 5. Sign-off.
+export async function yearUnwrapped(d: ListeningData): Promise<Blob | null> {
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f, logo } = await setup(null);
+  hijackBar(ctx, f, "TRANSMISSION ENDS", 150);
+  topBar(ctx, f, d.name, accent, String(d.year));
+  const y = 560;
+  for (const [i, t] of ["THEY WRAPPED IT.", "WE UNWRAPPED IT//"].entries()) {
+    glitchText(ctx, t, 64, y + i * 190, `italic ${fitText(ctx, t, (z) => `italic ${z}px ${f.display}`, W - 128, 170, 80)}px ${f.display}`, BONE, 8);
+  }
+  ctx.fillStyle = BONE; ctx.font = `34px ${f.mono}`; ctx.textAlign = "left";
+  wrap(ctx, "Every leak, snippet and lost song, archived and counted.", W - 140, 2).forEach((l, i) => ctx.fillText(l, 64, y + 330 + i * 50));
+  if (logo) { const w = 420, h = (logo.height / logo.width) * w; ctx.drawImage(logo, 64, y + 450, w, h); }
+  hijackBar(ctx, f, "UNWRAP YOURS AT STATIC-CUTS.COM", 1500);
+  linkBox(ctx, f, "UNWRAP YOURS AT STATIC-CUTS.COM/YEAR", 1620, accent);
+  sliceGlitch(ctx, [[150, 204], [y - 160, y + 220], [1500, 1554]]);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
 // ---------------------------------------------------------------- collection
 // From the designs Nathan sent (12 Nov): photos fading into purple static,
 // glitch titles with a red / cyan split, tracker-style boxes and tags.
