@@ -6,15 +6,18 @@ import "../styles/year.css";
 // most-played songs from Last.fm, which counts the local files Spotify's own
 // recap leaves out, so your leaks finally count. Played as story slides
 // styled as Static-Cuts hijacking the recap. Below: what you collected.
+// Seasonal (owner, 2 Dec): open while Spotify's recap is out, roughly
+// December to early January (rpc_unwrapped_season). Logged out, the page
+// pitches it, since every shared slide links here (see Pitch below).
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "../AuthProvider";
 import { useIsAdmin, usePersonalUser } from "../useIsAdmin";
 import { AdminModePage } from "../components/AdminModeNote";
-import Wrapped from "./Wrapped";
+import Wrapped, { useSlides } from "./Wrapped";
 import type { ListeningData, ListeningSong } from "../components/cards";
 import { readSpotifyHistory, topSongs as historyTop } from "@/lib/spotifyHistory";
 import { thumb } from "@/lib/thumb";
@@ -50,17 +53,37 @@ function YearInner() {
   const [playing, setPlaying] = useState(false);
   const [lf, setLf] = useState<Lf | null>(null);
   const [who, setWho] = useState<{ name: string; accent: string | null } | null>(null);
-
-  // Your listening, from Last.fm (the last 12 months).
+  // Open while the recap season runs; ?preview=1 opens it any time (to check it).
+  const [season, setSeason] = useState<{ open: boolean; year: number } | null>(null);
   useEffect(() => {
-    if (!user) return;
+    supabase.rpc("rpc_unwrapped_season").then(({ data }) => setSeason((data as { open: boolean; year: number } | null) ?? { open: false, year: now }));
+  }, [now]);
+  const open = !!season && (season.open || params.get("preview") === "1");
+  const uYear = season?.year ?? now;
+
+  // Your listening, from Last.fm (the last 12 months). Kept on this device
+  // for a day, so it's quick to come back to and doesn't use up Last.fm calls.
+  useEffect(() => {
+    if (!user || !open) return;
+    const key = `sc-unwrapped:${user.id}:${uYear}`;
+    try {
+      const c = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (c && Date.now() - c.at < 24 * 3600 * 1000 && c.data?.tracks) { setLf(c.data); return; }
+    } catch { /* no saved copy */ }
     supabase.functions.invoke("lastfm-me", { body: { period: "12month", limit: 1000, deep_cut: true } })
       .then(async ({ data, error }) => {
-        if (data) { setLf(data as Lf); return; }
+        if (data) {
+          setLf(data as Lf);
+          try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* storage full or blocked */ }
+          return;
+        }
         let msg = error?.message ?? "Couldn't reach Last.fm.";
         try { const b = await (error as { context?: Response })?.context?.json(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
         setLf({ error: msg });
       });
+  }, [user?.id, open, uYear]);
+  useEffect(() => {
+    if (!user) return;
     Promise.all([
       supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
       supabase.rpc("rpc_profile_style", { p_user: user.id }),
@@ -79,8 +102,8 @@ function YearInner() {
     setFileBusy("Reading your history…");
     try {
       const plays = await readSpotifyHistory([...files]);
-      const { songs, years } = historyTop(plays, now);
-      if (!songs.length) throw new Error(`No plays from ${now} in that file${years.length ? ` (it has ${years.join(", ")})` : ""}.`);
+      const { songs, years } = historyTop(plays, uYear);
+      if (!songs.length) throw new Error(`No plays from ${uYear} in that file${years.length ? ` (it has ${years.join(", ")})` : ""}.`);
       setFileBusy("Matching to the archive…");
       const { data: matched, error } = await supabase.rpc("rpc_match_my_songs", { p_items: songs.map((x) => ({ artist: x.artist, title: x.title })), p_artist_id: null });
       if (error) throw new Error(error.message);
@@ -107,13 +130,14 @@ function YearInner() {
   }
 
   const src: Lf | null = fromFile ?? (lf?.tracks?.length ? lf : null);
-  const listening: ListeningData | null = (() => {
+  // Made once per change (not every render), so the slides are drawn once.
+  const listening: ListeningData | null = useMemo(() => {
     if (!src?.tracks?.length || !who) return null;
     const tracks = src.tracks;
     const off = tracks.filter(offGrid);
     const dc = src.deep_cut;
     return {
-      year: now, name: who.name, accent: who.accent, url: "static-cuts.com/year",
+      year: uYear, name: who.name, accent: who.accent, url: "static-cuts.com/year",
       source: fromFile ? "your Spotify history" : "Last.fm",
       totalPlays: tracks.reduce((a, t) => a + t.plays, 0),
       topSongs: tracks.slice(0, 5).map(song),
@@ -121,7 +145,8 @@ function YearInner() {
       favArtist: src.artists?.[0]?.name ?? null,
       deepCut: dc ? { ...song(dc), listeners: dc.listeners } : null,
     };
-  })();
+  }, [src, who, uYear, fromFile]);
+  const slides = useSlides(open ? listening : null);
   const noLastfm = !!lf?.error && /link your last\.fm/i.test(lf.error);
   const [pics, setPics] = useState<Record<string, string | null>>({});
   const [covers, setCovers] = useState<Record<string, { cover: string | null }>>({});
@@ -144,14 +169,7 @@ function YearInner() {
   }, [r]);
 
   if (isAdmin) return <AdminModePage title="Your year" />;
-  if (!loading && !user) {
-    return (
-      <div className="wrap yr-page">
-        <h1 className="detail-name page-title yr-title">Your Year</h1>
-        <div className="empty-state"><Link href="/login" className="text-link">Log in</Link> to see your year on Static-Cuts.</div>
-      </div>
-    );
-  }
+  if (!loading && !user) return <Pitch year={uYear} open={open} />;
 
   const n = (x: number) => Number(x).toLocaleString("en-GB");
   const tiles: [string, number, string?][] = r ? [
@@ -166,16 +184,17 @@ function YearInner() {
   return (
     <div className="wrap yr-page">
       <button className="back-btn" onClick={() => router.push(user ? `/profile/${user.id}` : "/")}>← profile</button>
+      {open ? <>
       <div className="yr-head">
-        <h1 className="detail-name page-title yr-title">Your {now}, unwrapped</h1>
+        <h1 className="detail-name page-title yr-title">Your {uYear}, unwrapped</h1>
       </div>
       <p className="yr-lead">
         Spotify&apos;s recap can&apos;t see your local files, so your leaks never count. We count them, from your
         Last.fm plays over the last 12 months.
       </p>
 
-      {playing && listening && <Wrapped data={listening} onClose={() => setPlaying(false)} />}
-      {!lf && user && <div className="empty-state">Breaking into your year…</div>}
+      {playing && listening && <Wrapped data={listening} slides={slides} onClose={() => setPlaying(false)} />}
+      {!lf && !fromFile && user && <div className="empty-state">Breaking into your year…</div>}
       {noLastfm && !fromFile && (
         <div className="yr-hijack">
           <div className="yr-hijack-bar">SIGNAL LOST /// SIGNAL LOST /// SIGNAL LOST</div>
@@ -198,7 +217,7 @@ function YearInner() {
           <button className="yr-play yr-play-hijack" onClick={() => setPlaying(true)}>
             <span className="yr-play-text">
               <span className="yr-play-kicker">Signal hijacked</span>
-              <span className="yr-play-big">Unwrap your {now}//</span>
+              <span className="yr-play-big">Unwrap your {uYear}//</span>
               <span className="yr-play-sub">Story slides, each one ready to share</span>
             </span>
             <span className="yr-play-btn" aria-hidden>▶</span>
@@ -222,6 +241,14 @@ function YearInner() {
               note={src.deep_cut.listeners === null ? "too rare to chart on Last.fm" : `only ${n(src.deep_cut.listeners)} listeners on Last.fm`} />}
           </div>
         </>
+      )}
+
+      </> : season && (
+        <div className="yr-hijack yr-closed">
+          <div className="yr-hijack-bar">NO SIGNAL /// NO SIGNAL /// NO SIGNAL</div>
+          <p><b>Static-Cuts Unwrapped is back in December</b>, when Spotify&apos;s recap comes out: your year by plays,
+            with the leaks and local files it never counts.</p>
+        </div>
       )}
 
       <div className="yr-head yr-head-sub">
@@ -297,6 +324,37 @@ function YearInner() {
 
         </>
       )}
+    </div>
+  );
+}
+
+// Logged out: what Unwrapped is (every shared slide links here).
+function Pitch({ year, open }: { year: number; open: boolean }) {
+  return (
+    <div className="wrap yr-page">
+      <div className="yr-pitch">
+        <div className="yr-hijack-bar">SIGNAL HIJACKED /// SIGNAL HIJACKED /// SIGNAL HIJACKED /// SIGNAL HIJACKED</div>
+        <div className="yr-pitch-body">
+          <pre className="yr-pitch-term">{`> intercepting year-end recap...
+> access granted
+> counting the plays they never counted`}</pre>
+          <h1 className="yr-pitch-title">Your {year},<br />unwrapped//</h1>
+          <p className="yr-pitch-lead">
+            Spotify&apos;s recap can&apos;t see your local files, so the leaks you had on repeat never count.
+            Static-Cuts// counts them.
+          </p>
+          <ul className="yr-pitch-list">
+            <li><b>On repeat</b>: your most played, local files included</li>
+            <li><b>Off the grid</b>: your most played leaks and unreleased songs</li>
+            <li><b>What Spotify missed</b>: how much of your year it never saw</li>
+            <li><b>Deep cut</b>: your favourite artist&apos;s most niche song you played</li>
+          </ul>
+          {open
+            ? <Link href="/login?next=/year" className="tab yr-pitch-cta">Unwrap yours//</Link>
+            : <p className="yr-pitch-lead">Back in December, when Spotify&apos;s recap is.</p>}
+          <p className="yr-pitch-small">Works with Last.fm, or the listening history you can download from Spotify. Free.</p>
+        </div>
+      </div>
     </div>
   );
 }
