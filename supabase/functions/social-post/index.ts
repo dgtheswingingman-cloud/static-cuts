@@ -30,7 +30,7 @@ import { glitchVideo, REEL_H, REEL_W, stillVideo } from "./reel.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = "https://static-cuts.com";
-const SLIDE_V = "9";
+const SLIDE_V = "10";
 const SLIDES: Record<string, { ig: number; x: number }> = {
   song_of_day: { ig: 1, x: 1 }, on_this_day: { ig: 1, x: 1 }, album_of_week: { ig: 2, x: 1 }, monthly: { ig: 3, x: 1 }, help_wanted: { ig: 1, x: 1 },
 };
@@ -309,7 +309,7 @@ async function reelUrl(p: Due, n: number): Promise<string> {
   if (ALWAYS_REEL.has(p.kind)) {
     const frame = await reelFrame(p);
     // The same full-screen frame is the Reel's cover.
-    const { error: ce } = await db.storage.from("social").upload(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`,
+    const { error: ce } = await db.storage.from("social").upload(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-reel.jpg`,
       await frame.encodeJPEG(88), { contentType: "image/jpeg", upsert: true });
     if (ce) throw new Error(`cover upload: ${ce.message}`);
     const video = glitchVideo(new Uint8Array(frame.bitmap.buffer), 15, 0, REEL_H);
@@ -328,7 +328,7 @@ async function reelUrl(p: Due, n: number): Promise<string> {
 }
 
 async function saveVideo(p: Due, video: Uint8Array): Promise<string> {
-  const path = `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}.mp4`;
+  const path = `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}.mp4`;
   const { error } = await db.storage.from("social").upload(path, video, { contentType: "video/mp4", upsert: true });
   if (error) throw new Error(`video upload: ${error.message}`);
   return db.storage.from("social").getPublicUrl(path).data.publicUrl;
@@ -340,8 +340,8 @@ async function reelContainer(p: Due, token: string, userId: string, a: Audio | n
   const n = SLIDES[p.kind]?.ig ?? 1;
   const video = await reelUrl(p, n);
   const cover = ALWAYS_REEL.has(p.kind)
-    ? db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`).data.publicUrl
-    : await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-1`);
+    ? db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-reel.jpg`).data.publicUrl
+    : await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-1`);
   const tags = p.caption.lastIndexOf("\n\n#");
   const caption = !a ? p.caption
     : tags >= 0 ? `${p.caption.slice(0, tags)}\n\n${soundLine(a)}${p.caption.slice(tags)}` : `${p.caption}\n\n${soundLine(a)}`;
@@ -371,7 +371,7 @@ async function postInstagram(p: Due, token: string, userId: string): Promise<str
   }
   const n = SLIDES[p.kind]?.ig ?? 1;
   const urls: string[] = [];
-  for (let i = 1; i <= n; i++) urls.push(await toJpegUrl(await slide(p.id, "ig", i), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-${i}`));
+  for (let i = 1; i <= n; i++) urls.push(await toJpegUrl(await slide(p.id, "ig", i), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-${i}`));
   let creation: string;
   if (urls.length === 1) {
     creation = (await ig(`/${userId}/media`, token, { image_url: urls[0], caption: p.caption })).id;
@@ -411,7 +411,7 @@ Deno.serve(async (req) => {
       const p: Due = { id: row!.id, kind: row!.kind, post_date: row!.post_date, caption: (row!.captions as Record<string, string>)?.instagram ?? "" };
       const started = Date.now();
       const id = await reelContainer(p, token, uid, a);
-      const preview = db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`).data.publicUrl;
+      const preview = db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-v${SLIDE_V}-reel.jpg`).data.publicUrl;
       return json({ ok: true, facebook_token: fb, audio: a, draft_ready: !!id, seconds: Math.round((Date.now() - started) / 1000), preview });
     } catch (e) {
       return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 500) }, 500);
