@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { thumb } from "@/lib/thumb";
 import { useAuth } from "../../AuthProvider";
 import { useIsAdmin, useIsModerator } from "../../useIsAdmin";
+import LaunchProgress from "../../control/LaunchProgress";
 import NoAccess from "../../components/NoAccess";
 import { ModPage, ModNotice, ModLoading, ModEmpty } from "../../components/Mod";
 
@@ -317,6 +318,7 @@ export default function LaunchPage() {
             </div>
           )}
           <p className="lh-small">Launch artists also go first in the automatic cover and Deezer search.</p>
+          {isAdmin && <LaunchProgress />}
         </>
       )}
     </ModPage>
