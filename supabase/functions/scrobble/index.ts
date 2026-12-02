@@ -12,6 +12,8 @@
 //      (status, year, other versions), for the "now playing" notification
 //   {key, action: "feed", since}  ->  new notifications since then, and this
 //      week's top songs (for phone notifications and the home screen widget)
+//   {key, action: "push_token", token, on}  ->  this phone's Firebase push
+//      token, for instant notifications (on: false removes it)
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -34,6 +36,10 @@ Deno.serve(async (req) => {
   if (body?.action === "feed") {
     const since = typeof body?.since === "string" && !isNaN(Date.parse(body.since)) ? body.since : null;
     const { data, error } = await db.rpc("rpc_phone_feed", { p_key: key, p_since: since });
+    return error ? fail(error.message) : json(data);
+  }
+  if (body?.action === "push_token") {
+    const { data, error } = await db.rpc("rpc_phone_push_token", { p_key: key, p_token: String(body?.token ?? ""), p_on: body?.on !== false });
     return error ? fail(error.message) : json(data);
   }
   const plays = Array.isArray(body?.plays) ? body.plays.slice(0, 500) : [];

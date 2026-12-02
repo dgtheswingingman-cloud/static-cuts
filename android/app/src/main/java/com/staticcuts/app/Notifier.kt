@@ -65,6 +65,18 @@ object Notifier {
         try { ctx.getSystemService(NotificationManager::class.java)?.notify(id, n) } catch (_: SecurityException) { /* not allowed */ }
     }
 
+    // A Static-Cuts notification (from the instant push or the 15-minute
+    // check), shown once only, however it arrives.
+    fun postOnce(ctx: Context, notificationId: String, title: String, text: String?, path: String) {
+        val p = ctx.getSharedPreferences("shown", Context.MODE_PRIVATE)
+        synchronized(this) {
+            val seen = p.getString("ids", "")!!.split(',').filter { it.isNotBlank() }
+            if (notificationId in seen) return
+            p.edit().putString("ids", (seen.takeLast(199) + notificationId).joinToString(",")).apply()
+        }
+        post(ctx, notificationId.hashCode(), UPDATES, title, text, path)
+    }
+
     fun cancel(ctx: Context, id: Int) {
         ctx.getSystemService(NotificationManager::class.java)?.cancel(id)
     }

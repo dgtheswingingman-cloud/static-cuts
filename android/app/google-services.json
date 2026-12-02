@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "687511103381",
+    "project_id": "static-cuts-8e9ac",
+    "storage_bucket": "static-cuts-8e9ac.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:687511103381:android:ee7e78508a25235dd7f89c",
+        "android_client_info": {
+          "package_name": "com.staticcuts.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD45brAyQLh4KnCxSfrw_YVgpGVx1R43no"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

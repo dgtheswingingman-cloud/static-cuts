@@ -44,6 +44,7 @@ class Bridge(private val activity: MainActivity) {
         PlayQueue.prefs(activity).edit().putString("key", key).remove("lastError").apply()
         PlayQueue.flush(activity)
         thread(isDaemon = true) { try { SyncJob.feed(activity.applicationContext) } catch (_: Exception) {} }
+        Push.sync(activity)
     }
 
     // Unlinks this phone completely.
@@ -62,6 +63,7 @@ class Bridge(private val activity: MainActivity) {
     fun setNotify(on: Boolean) {
         PlayQueue.prefs(activity).edit().putBoolean("notify", on).apply()
         if (on) activity.runOnUiThread { activity.askNotifications() }
+        Push.sync(activity)
     }
 
     @JavascriptInterface
