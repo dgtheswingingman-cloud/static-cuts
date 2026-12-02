@@ -150,7 +150,7 @@ const SYNONYMS: Record<Field, RegExp> = {
   notes: /^(notes?|info|description|details|comments?)$/i,
   length: /^(track length|length|duration|time)$/i,
   file_date: /^(file date|recorded|recording date|date recorded|made)$/i,
-  leak_date: /^(leak date|leaked|date leaked|leaked on|og file leak date)$/i,
+  leak_date: /^(leak date|leak|leaked|date leaked|leaked on|og file leak date)$/i,
   release_date: /^(release date|released|date released|date)$/i,
   type: /^(type|kind|category)$/i,
   availability: /^(available length|availability|available|portion|status|leak status)$/i,
@@ -543,6 +543,34 @@ function addResults(a: Record<string, any>, b: Record<string, any>): Record<stri
 // A tracker that needs a look before it's read again.
 class Held extends Error {}
 
+// The tracker's columns moved or were renamed since it was set up (owner,
+// 2 Dec: "it already knows something is wrong, so just have it fix it").
+// Each field that changed is found again: first a column with the old
+// heading (it moved), then one whose heading means the same thing, else the
+// field is dropped (the column's gone). The song-name column must still be
+// found, and the fixed reading must find most of the songs it used to;
+// otherwise the AI works the tab out again, with the same check. Anything
+// that still doesn't add up is held for a person, as before.
+function repairColumns(rows: string[][], m: Mapping, before: Record<string, string>) {
+  const header = (rows[m.header_row] ?? []).map((h) => h.split("\n")[0].trim().toLowerCase());
+  const now = headerCheck(rows, m);
+  const changed = Object.keys({ ...before, ...now }).filter((f) => (before[f] ?? "") !== (now[f] ?? "")) as Field[];
+  const columns: Partial<Record<Field, number>> = { ...m.columns };
+  for (const f of changed) delete columns[f];
+  const used = () => new Set(Object.values(columns));
+  const notes: string[] = [];
+  for (const f of changed) {
+    const old = before[f] ?? "";
+    let i = old ? header.findIndex((h, k) => h === old && !used().has(k)) : -1;
+    if (i < 0) i = header.findIndex((h, k) => !used().has(k) && SYNONYMS[f].test(h));
+    if (i >= 0) { columns[f] = i; notes.push(`${f} → "${header[i]}"`); }
+    else notes.push(`${f} dropped`);
+  }
+  if (columns.title === undefined) return null;
+  const status_column = m.status_column && columns[m.status_column] !== undefined ? m.status_column : null;
+  return { mapping: { ...m, columns, status_column } as Mapping, notes };
+}
+
 // onTimer: a scheduled re-check. Those stop if the sheet's columns have
 // changed since it was set up; an import pressed by hand takes the sheet as
 // it is now (and remembers its columns from then on).
@@ -551,16 +579,37 @@ async function importSource(sourceId: string, userId: string, onTimer = false) {
   if (error || !src) throw new Error("Unknown sheet.");
   const { id, gid } = parseSheetUrl(src.url);
   const rows = parseCsv(await fetchCsv(id, gid));
-  const mapping = src.mapping as Mapping;
-  const now = headerCheck(rows, mapping);
+  let mapping = src.mapping as Mapping;
+  let now = headerCheck(rows, mapping);
   const before = src.header_check as Record<string, string> | null;
-  // Paused for a look: only a person pressing import or re-check runs it.
-  if (onTimer && src.last_result?.held) throw new Held(String(src.last_result.error ?? "Paused for a look."));
+  const heldForColumns = String(src.last_result?.error ?? "").startsWith("The tracker's columns changed");
+  // Paused for a look: only a person pressing import or re-check runs it
+  // (a hold for moved columns is tried again: it can usually be fixed).
+  if (onTimer && src.last_result?.held && !heldForColumns) throw new Held(String(src.last_result.error ?? "Paused for a look."));
+  let fixedColumns: string[] | null = null;
   if (onTimer && before) {
     const changed = Object.keys({ ...before, ...now }).filter((f) => (before[f] ?? "") !== (now[f] ?? ""));
     if (changed.length) {
-      throw new Held(`The tracker's columns changed (${changed.map((f) => `${f}: "${before[f] ?? ""}" is now "${now[f] ?? ""}"`).join("; ")}). ` +
-        "Re-import it from Import a spreadsheet to check how it's read.");
+      // How many songs the old reading still finds on today's sheet.
+      const wasRead = readSongs(rows, mapping).songs.length;
+      const enough = (m: Mapping) => readSongs(rows, m).songs.length >= Math.max(1, Math.floor(wasRead * 0.8));
+      let fix: { mapping: Mapping; notes: string[] } | null = repairColumns(rows, mapping, before);
+      if (!fix || !enough(fix.mapping)) {
+        fix = null;
+        try {
+          const ai = await aiMapping(rows);
+          if (enough(ai.mapping)) fix = { mapping: ai.mapping, notes: [`worked out again: ${ai.explanation}`] };
+        } catch { /* no AI right now: held below */ }
+      }
+      if (!fix) {
+        // Worded differently from the old hold, so the timer doesn't try (and pay for the AI) every hour.
+        throw new Held(`Couldn't match up the tracker's new columns automatically (${changed.map((f) => `${f}: "${before[f] ?? ""}" is now "${now[f] ?? ""}"`).join("; ")}). ` +
+          "Re-import it from Import a spreadsheet to check how it's read.");
+      }
+      mapping = fix.mapping;
+      now = headerCheck(rows, mapping);
+      fixedColumns = fix.notes;
+      await db.from("sheet_sources").update({ mapping, header_check: now }).eq("id", sourceId);
     }
   }
   const { songs } = readSongs(rows, mapping);
@@ -591,7 +640,7 @@ async function importSource(sourceId: string, userId: string, onTimer = false) {
   }
   if (songs.length > CHUNK) await db.from("sheet_sources").update({ last_result: { ...data, at: new Date().toISOString() } }).eq("id", sourceId);
   if (!onTimer || !before) await db.from("sheet_sources").update({ header_check: now }).eq("id", sourceId);
-  return { read: songs.length, ...data };
+  return { read: songs.length, ...data, ...(fixedColumns ? { columns_fixed: fixedColumns } : {}) };
 }
 
 Deno.serve(async (req) => {
