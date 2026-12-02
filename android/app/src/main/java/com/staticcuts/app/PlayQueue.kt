@@ -72,7 +72,7 @@ object PlayQueue {
         }
     }
 
-    private fun post(json: String): Pair<Int, String> = try {
+    fun post(json: String): Pair<Int, String> = try {
         val c = URL(ENDPOINT).openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = 15_000

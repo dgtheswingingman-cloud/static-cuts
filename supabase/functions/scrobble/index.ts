@@ -6,6 +6,12 @@
 //
 // POST {key: "scp_...", plays: [{played_at, artist, title, album?,
 //       duration_ms?, listened_ms?, app?}, ...]}  ->  {saved: n}
+//
+// The app's other requests, with the same key:
+//   {key, action: "lookup", artist, title}  ->  the song in the archive
+//      (status, year, other versions), for the "now playing" notification
+//   {key, action: "feed", since}  ->  new notifications since then, and this
+//      week's top songs (for phone notifications and the home screen widget)
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -19,6 +25,17 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }
   const key = String(body?.key ?? "");
   if (!key.startsWith("scp_")) return json({ error: "No phone key." }, 401);
+  const unlinked = (m: string) => /unknown or unlinked/i.test(m);
+  const fail = (m: string) => json({ error: unlinked(m) ? "This phone isn't linked any more. Turn it on again in Settings." : m }, unlinked(m) ? 401 : 400);
+  if (body?.action === "lookup") {
+    const { data, error } = await db.rpc("rpc_phone_lookup", { p_key: key, p_artist: String(body?.artist ?? ""), p_title: String(body?.title ?? "") });
+    return error ? fail(error.message) : json(data);
+  }
+  if (body?.action === "feed") {
+    const since = typeof body?.since === "string" && !isNaN(Date.parse(body.since)) ? body.since : null;
+    const { data, error } = await db.rpc("rpc_phone_feed", { p_key: key, p_since: since });
+    return error ? fail(error.message) : json(data);
+  }
   const plays = Array.isArray(body?.plays) ? body.plays.slice(0, 500) : [];
   if (!plays.length) return json({ saved: 0 });
   const { data, error } = await db.rpc("rpc_scrobble", { p_key: key, p_plays: plays });

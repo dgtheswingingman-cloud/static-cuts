@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Phone notifications (archive updates, now playing, Local Cuts). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- So the background check (SyncJob) carries on after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="Static-Cuts"
@@ -28,7 +32,30 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="static-cuts.com" />
             </intent-filter>
+            <!-- Share to Static-Cuts: a song link from Spotify, YouTube... -->
+            <intent-filter android:label="Find on Static-Cuts">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
+
+        <!-- Every ~15 minutes: send plays, notifications, widget, new songs. -->
+        <service
+            android:name=".SyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Home screen widget: your top songs this week. -->
+        <receiver
+            android:name=".TopWidget"
+            android:exported="false"
+            android:label="Static-Cuts: this week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_top_info" />
+        </receiver>
 
         <!-- Scrobbling: Android lets an app that has "notification access" see
              what music apps are playing (title, artist, album). That's all it
