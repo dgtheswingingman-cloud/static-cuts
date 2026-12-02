@@ -34,6 +34,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "Static-Cuts-0.1.${GITHUB_RUN_NUMBER}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk Static-Cuts.apk
+          echo "{\"versionCode\": ${GITHUB_RUN_NUMBER}}" > version.json
       - uses: actions/upload-artifact@v4
         with:
           name: Static-Cuts-Android
@@ -48,4 +49,6 @@ jobs:
           prerelease: true
           make_latest: false
           body: "The newest Android build (0.1.${{ github.run_number }}, from ${{ github.ref_name }}). Download Static-Cuts.apk on your phone and open it to install."
-          files: Static-Cuts.apk
+          files: |
+            Static-Cuts.apk
+            version.json

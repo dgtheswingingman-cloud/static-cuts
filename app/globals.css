@@ -3090,6 +3090,8 @@ body:has(.ms-chat-page) .site-credit { display: none; }
 .st-input:focus { outline: none; border-color: var(--accent); }
 .st-conn { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--hair-strong); }
 .st-logo { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; color: var(--bone); }
+.st-scrobble { color: #FF3355; font-size: 1.3rem; }
+.st-scrobble-latest { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--smoke); }
 .st-lastfm { color: #D51007; font-family: var(--font-anton), sans-serif; font-style: italic; font-size: 1.6rem; }
 .st-conn-text { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 180px; }
 .st-conn-text strong { font-size: 1rem; }

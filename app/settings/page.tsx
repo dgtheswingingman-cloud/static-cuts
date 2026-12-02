@@ -18,6 +18,7 @@ import SpotifySync from "./SpotifySync";
 import PhoneAlerts from "./PhoneAlerts";
 import YourData from "./YourData";
 import LastfmLink from "./LastfmLink";
+import PhoneScrobbling from "./PhoneScrobbling";
 import Switch from "./Switch";
 import AdminModeSwitch from "./AdminModeSwitch";
 
@@ -175,6 +176,7 @@ export default function SettingsPage() {
             <span className="hf-chev" aria-hidden="true">›</span>
           </Link>
           <LastfmLink />
+          <PhoneScrobbling />
           {user && <ChatGPTRoutine userId={user.id} />}
         </section>
 
