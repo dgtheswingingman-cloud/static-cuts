@@ -515,6 +515,7 @@ export async function yearOutro(d: YearData): Promise<Blob | null> {
 export type ListeningSong = { title: string; artist: string; plays: number; status: string | null; cover: string | null };
 export type ListeningData = {
   year: number; name: string; accent?: string | null; url: string;
+  source: string; // where the plays came from: "Last.fm" or "your Spotify history"
   totalPlays: number; topSongs: ListeningSong[];
   // Songs that were never officially out (leaks, snippets, unreleased): what
   // people play from local files.
@@ -666,7 +667,7 @@ export async function yearMissed(d: ListeningData): Promise<Blob | null> {
     if (s.status) bx += statusTag(ctx, f, s.status, tx, ty, 22, 38) + 14;
     box(ctx, plays(s.plays), bx, ty, { font: `700 22px ${f.mono}`, fg: "#070707", bg: accent, h: 38, padX: 12 });
   }
-  linkBox(ctx, f, "COUNTED FROM LAST.FM · STATIC-CUTS.COM", 1600, accent);
+  linkBox(ctx, f, `COUNTED FROM ${d.source.toUpperCase()} · STATIC-CUTS.COM`, 1600, accent);
   sliceGlitch(ctx, [[t0, tEnd]]);
   finish(ctx, accent);
   return toBlob(c);

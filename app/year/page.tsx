@@ -16,13 +16,17 @@ import { useIsAdmin, usePersonalUser } from "../useIsAdmin";
 import { AdminModePage } from "../components/AdminModeNote";
 import Wrapped from "./Wrapped";
 import type { ListeningData, ListeningSong } from "../components/cards";
+import { readSpotifyHistory, topSongs as historyTop } from "@/lib/spotifyHistory";
 import { thumb } from "@/lib/thumb";
 
-type LfTrack = { title: string; artist: string; plays: number; track_id: string | null; status: string | null; cover_url: string | null };
+type LfTrack = { title: string; artist: string; plays: number; track_id: string | null; status: string | null; cover_url: string | null; local?: boolean };
 type Lf = { ok?: boolean; error?: string; tracks?: LfTrack[]; artists?: { name: string; plays: number }[];
   deep_cut?: (LfTrack & { listeners: number | null }) | null };
 // Never officially out: what people play from local files.
 const OFF_GRID = new Set(["leaked", "snippet", "teased", "rumored", "announced"]);
+// Off the grid: a local file (Spotify's history marks those), or a song that
+// was never officially out.
+const offGrid = (t: LfTrack) => !!t.local || (!!t.status && OFF_GRID.has(t.status));
 const song = (t: LfTrack): ListeningSong => ({ title: t.title, artist: t.artist, plays: t.plays, status: t.status, cover: t.cover_url });
 
 type Review = {
@@ -66,17 +70,55 @@ function YearInner() {
     });
   }, [user?.id]);
 
+  // No Last.fm: read the person's Spotify data download instead, in the
+  // browser (only song names go to the archive, to match them).
+  const [fromFile, setFromFile] = useState<Lf | null>(null);
+  const [fileBusy, setFileBusy] = useState<string | null>(null);
+  async function loadHistory(files: FileList | null) {
+    if (!files?.length) return;
+    setFileBusy("Reading your history…");
+    try {
+      const plays = await readSpotifyHistory([...files]);
+      const { songs, years } = historyTop(plays, now);
+      if (!songs.length) throw new Error(`No plays from ${now} in that file${years.length ? ` (it has ${years.join(", ")})` : ""}.`);
+      setFileBusy("Matching to the archive…");
+      const { data: matched, error } = await supabase.rpc("rpc_match_my_songs", { p_items: songs.map((x) => ({ artist: x.artist, title: x.title })), p_artist_id: null });
+      if (error) throw new Error(error.message);
+      const m = (matched ?? []) as { track_id: string | null }[];
+      const ids = [...new Set(m.map((x) => x?.track_id).filter(Boolean))] as string[];
+      const info = new Map<string, { release_status: string | null; is_official: boolean | null; cover_url: string | null }>();
+      for (let k = 0; k < ids.length; k += 200) {
+        const { data: rows } = await supabase.from("tracks").select("id, release_status, is_official, cover_url").in("id", ids.slice(k, k + 200));
+        (rows ?? []).forEach((r) => info.set(r.id, r));
+      }
+      const tracks: LfTrack[] = songs.map((x, i) => {
+        const id = m[i]?.track_id ?? null, r = id ? info.get(id) : null;
+        return { title: x.title, artist: x.artist, plays: x.plays, local: x.local, track_id: id, cover_url: r?.cover_url ?? null,
+          status: r ? (r.release_status ?? (r.is_official ? "released" : "unconfirmed")) : null };
+      });
+      const byArtist = new Map<string, number>();
+      tracks.forEach((t) => byArtist.set(t.artist, (byArtist.get(t.artist) ?? 0) + t.plays));
+      setFromFile({ ok: true, tracks, deep_cut: null,
+        artists: [...byArtist].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, plays: n })) });
+      setFileBusy(null);
+    } catch (e) {
+      setFileBusy(e instanceof Error ? e.message : "Couldn't read that file.");
+    }
+  }
+
+  const src: Lf | null = fromFile ?? (lf?.tracks?.length ? lf : null);
   const listening: ListeningData | null = (() => {
-    if (!lf?.tracks?.length || !who) return null;
-    const tracks = lf.tracks;
-    const off = tracks.filter((t) => t.status && OFF_GRID.has(t.status));
-    const dc = lf.deep_cut;
+    if (!src?.tracks?.length || !who) return null;
+    const tracks = src.tracks;
+    const off = tracks.filter(offGrid);
+    const dc = src.deep_cut;
     return {
       year: now, name: who.name, accent: who.accent, url: "static-cuts.com/year",
+      source: fromFile ? "your Spotify history" : "Last.fm",
       totalPlays: tracks.reduce((a, t) => a + t.plays, 0),
       topSongs: tracks.slice(0, 5).map(song),
       offGrid: off.map(song), offGridPlays: off.reduce((a, t) => a + t.plays, 0),
-      favArtist: lf.artists?.[0]?.name ?? null,
+      favArtist: src.artists?.[0]?.name ?? null,
       deepCut: dc ? { ...song(dc), listeners: dc.listeners } : null,
     };
   })();
@@ -134,13 +176,20 @@ function YearInner() {
 
       {playing && listening && <Wrapped data={listening} onClose={() => setPlaying(false)} />}
       {!lf && user && <div className="empty-state">Breaking into your year…</div>}
-      {noLastfm && (
+      {noLastfm && !fromFile && (
         <div className="yr-hijack">
           <div className="yr-hijack-bar">SIGNAL LOST /// SIGNAL LOST /// SIGNAL LOST</div>
           <p><b>Link your Last.fm to unwrap your year.</b> Spotify sends every play to Last.fm, local files included,
             so that&apos;s where your leaks show up.</p>
           <Link href="/settings#lastfm" className="tab">Link Last.fm//</Link>
+          <HistoryUpload busy={fileBusy} onFiles={loadHistory} />
         </div>
+      )}
+      {!noLastfm && !fromFile && lf && (
+        <details className="yr-alt">
+          <summary>Or use your Spotify data download instead</summary>
+          <HistoryUpload busy={fileBusy} onFiles={loadHistory} />
+        </details>
       )}
       {lf?.error && !noLastfm && <div className="empty-state">{lf.error}</div>}
 
@@ -158,7 +207,7 @@ function YearInner() {
             <div className="yr-tile">
               <div className="yr-tile-label">Plays</div>
               <div className="yr-tile-n">{n(listening.totalPlays)}</div>
-              <div className="yr-tile-sub">in your top {n(lf?.tracks?.length ?? 0)} songs</div>
+              <div className="yr-tile-sub">in your top {n(src?.tracks?.length ?? 0)} songs</div>
             </div>
             <div className="yr-tile">
               <div className="yr-tile-label">They didn&apos;t count</div>
@@ -167,10 +216,10 @@ function YearInner() {
             </div>
           </div>
           <div className="yr-grid">
-            <ListenBox title="Most played" songs={(lf?.tracks ?? []).slice(0, 10)} />
-            {listening.offGrid.length > 0 && <ListenBox title="Most played local files" songs={(lf?.tracks ?? []).filter((t) => t.status && OFF_GRID.has(t.status)).slice(0, 10)} />}
-            {lf?.deep_cut && <ListenBox title={`Deep cut: ${listening.favArtist ?? ""}`} songs={[lf.deep_cut]}
-              note={lf.deep_cut.listeners === null ? "too rare to chart on Last.fm" : `only ${n(lf.deep_cut.listeners)} listeners on Last.fm`} />}
+            <ListenBox title="Most played" songs={(src?.tracks ?? []).slice(0, 10)} />
+            {listening.offGrid.length > 0 && <ListenBox title="Most played local files" songs={(src?.tracks ?? []).filter(offGrid).slice(0, 10)} />}
+            {src?.deep_cut && <ListenBox title={`Deep cut: ${listening.favArtist ?? ""}`} songs={[src.deep_cut]}
+              note={src.deep_cut.listeners === null ? "too rare to chart on Last.fm" : `only ${n(src.deep_cut.listeners)} listeners on Last.fm`} />}
           </div>
         </>
       )}
@@ -248,6 +297,23 @@ function YearInner() {
 
         </>
       )}
+    </div>
+  );
+}
+
+// Pick the zip Spotify emails you (Privacy settings → Download your data).
+function HistoryUpload({ busy, onFiles }: { busy: string | null; onFiles: (f: FileList | null) => void }) {
+  return (
+    <div className="yr-upload">
+      <p>No Last.fm? Request your data from Spotify (Account → Privacy → Download your data, ideally
+        &quot;Extended streaming history&quot;). When the email comes, pick the zip here. It&apos;s read on your
+        device and never uploaded.</p>
+      <label className="tab">
+        Pick Spotify history//
+        <input type="file" accept=".zip,.json,application/zip,application/json" multiple hidden
+          onChange={(e) => onFiles(e.currentTarget.files)} />
+      </label>
+      {busy && <span className="yr-upload-note">{busy}</span>}
     </div>
   );
 }

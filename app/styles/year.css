@@ -64,3 +64,10 @@
 .yr-head-sub { margin-top: 32px; }
 .yr-sub-title { margin: 0; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; font-size: 1.5rem; text-transform: uppercase; color: var(--bone); }
 .yr-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--smoke); }
+.yr-upload { margin: 0 16px 16px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.yr-upload p { margin: 0 0 10px; font-size: 0.85rem; color: var(--smoke); line-height: 1.5; }
+.yr-upload .tab { display: inline-block; cursor: pointer; }
+.yr-upload-note { display: block; margin-top: 8px; font-family: var(--font-mono), monospace; font-size: 0.75rem; color: var(--bone); }
+.yr-alt { margin: 0 0 18px; }
+.yr-alt summary { cursor: pointer; font-size: 0.82rem; color: var(--smoke); }
+.yr-alt .yr-upload { margin: 10px 0 0; border-top: 0; padding-top: 0; }
