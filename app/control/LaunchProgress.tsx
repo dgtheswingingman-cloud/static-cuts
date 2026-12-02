@@ -1,8 +1,9 @@
 "use client";
 import "../styles/launch-progress.css";
 
-// Work tab: how complete each main (launch) artist's page is, so the content
-// push shows week by week. Main songs only:
+// Launch clean-up page (owner, 2 Dec: one place for this, not on the Work
+// tab): how complete each launch artist's page is, so the push shows week by
+// week. Main songs only:
 //   Status  songs with a status (not "unconfirmed")
 //   Links   released / leaked / snippet songs with a listen link
 //   Dates   leaked songs with a leak date
@@ -39,7 +40,7 @@ export default function LaunchProgress() {
   const since = rows?.find((r) => r.then_day)?.then_day;
   return (
     <section className="cr-box lp-box">
-      <div className="section-label">Main artists <span className="comment-meta">· how complete each page is{since ? `, change since ${new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</span></div>
+      <div className="section-label">Week by week <span className="comment-meta">· how complete each page is{since ? `, change since ${new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</span></div>
       {!rows && <div className="comment-meta">loading…</div>}
       <div className="lp-grid">
         {rows?.map((r) => {

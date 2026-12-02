@@ -24,7 +24,6 @@ import HealthPanel from "./HealthPanel";
 import OwnerPanel from "./OwnerPanel";
 import LivePanel from "./LivePanel";
 import NixRoom from "../nix/NixRoom";
-import LaunchProgress from "./LaunchProgress";
 import ConnectorActivity from "./ConnectorActivity";
 import HelpPostPanel from "./HelpPostPanel";
 import VisitorsPanel from "./VisitorsPanel";
@@ -75,17 +74,16 @@ function ControlInner() {
         ))}
       </div>
 
-      {tab === "todo" && <><LaunchProgress /><ReviewHub /></>}
+      {tab === "todo" && <ReviewHub />}
       {tab === "health" && (
         <>
           <section className="cr-box cr-live"><LivePanel /></section>
           <HealthPanel part="health" />
-          <VisitorsPanel />
           <ConnectorActivity />
         </>
       )}
       {tab === "nix" && <NixRoom />}
-      {tab === "people" && <HealthPanel part="people" />}
+      {tab === "people" && <><VisitorsPanel /><HealthPanel part="people" /></>}
       {tab === "owner" && (
         <>
           <div className="mod-grid cr-owner-cards">
