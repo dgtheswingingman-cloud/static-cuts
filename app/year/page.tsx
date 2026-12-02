@@ -8,7 +8,7 @@ import "../styles/year.css";
 // styled as Static-Cuts hijacking the recap. Below: what you collected.
 // Seasonal (owner, 2 Dec): open while Spotify's recap is out, roughly
 // December to early January (rpc_unwrapped_season). Logged out, the page
-// pitches it, since every shared slide links here.
+// pitches it, since every shared slide links here (see Pitch below).
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
