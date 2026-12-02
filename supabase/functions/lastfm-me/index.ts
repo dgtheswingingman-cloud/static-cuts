@@ -12,6 +12,9 @@
 // deep_cut: true also finds your favourite artist's least-listened song you
 // played (one more Last.fm call); from/to (unix seconds) reads exactly those
 // dates instead of a period.
+//
+// source: "phone" reads your plays logged by the Static-Cuts Android app
+// instead of Last.fm (no Last.fm username needed), with the same matching.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -55,10 +58,28 @@ Deno.serve(async (req) => {
 
   // As the person, so matching knows what they've collected and follow.
   const me = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
-  const { data: username } = await me.rpc("rpc_my_lastfm");
+  const phone = body?.source === "phone";
+  const { data: linked } = phone ? { data: null } : await me.rpc("rpc_my_lastfm");
+  const username = phone ? "phone" : linked;
   if (!username) return json({ error: "Link your Last.fm username in Settings first." }, 400);
 
   try {
+    let rawTracks: { title: string; artist: string; plays: number }[];
+    let rawArtists: { name: string; plays: number }[];
+    let total: number | null = null;
+    if (phone) {
+      // Plays from the app, for those dates (or the period up to now).
+      const now = Date.now();
+      const days: Record<string, number> = { "7day": 7, "1month": 30, "12month": 365, "overall": 36500 };
+      const f = parseInt(body?.from ?? "", 10), t = parseInt(body?.to ?? "", 10);
+      const fromIso = new Date(Number.isFinite(f) ? f * 1000 : now - days[period] * 864e5).toISOString();
+      const toIso = new Date(Number.isFinite(t) ? t * 1000 : now + 6e4).toISOString();
+      const { data: chart, error } = await me.rpc("rpc_my_play_chart", { p_from: fromIso, p_to: toIso, p_limit: limit });
+      if (error) throw new Error(error.message);
+      rawTracks = ((chart as any)?.tracks ?? []).map((x: any) => ({ title: String(x.title), artist: String(x.artist), plays: Number(x.plays) }));
+      rawArtists = ((chart as any)?.artists ?? []).map((x: any) => ({ name: String(x.name), plays: Number(x.plays) }));
+      total = Number((chart as any)?.total ?? 0);
+    } else {
     // A date range (Your Year: 1 Jan to now) reads Last.fm's chart for exactly
     // those dates. Its "12month" top list can lag far behind (2 Dec: it had
     // 995 plays for a year where the last week alone had 293).
@@ -96,7 +117,7 @@ Deno.serve(async (req) => {
       addSong(String(t?.name ?? ""), String(t?.artist?.name ?? t?.artist?.["#text"] ?? ""), parseInt(t?.playcount ?? "0", 10));
     }
     recent.forEach((t) => addSong(t.title, t.artist, 1));
-    const rawTracks = [...songMap.values()].sort((a, b) => b.plays - a.plays).slice(0, limit);
+    rawTracks = [...songMap.values()].sort((a, b) => b.plays - a.plays).slice(0, limit);
     const artistMap = new Map<string, { name: string; plays: number }>();
     const addArtist = (name: string, plays: number) => {
       if (!name) return;
@@ -107,7 +128,8 @@ Deno.serve(async (req) => {
       addArtist(String(a?.name ?? ""), parseInt(a?.playcount ?? "0", 10));
     }
     recent.forEach((t) => addArtist(t.artist, 1));
-    const rawArtists = [...artistMap.values()].sort((a, b) => b.plays - a.plays).slice(0, 50);
+    rawArtists = [...artistMap.values()].sort((a, b) => b.plays - a.plays).slice(0, 50);
+    }
     const { data: matched, error: mErr } = await me.rpc("rpc_match_my_songs", {
       p_items: rawTracks.map((t) => ({ artist: t.artist, title: t.title })), p_artist_id: null,
     });
@@ -165,7 +187,7 @@ Deno.serve(async (req) => {
     }
     return json({
       deep_cut,
-      ok: true, username, period,
+      ok: true, username, period, source: phone ? "phone" : "lastfm", total,
       tracks: rawTracks.map((t, i) => {
         const r = m[i]?.track_id ? info.get(m[i].track_id) : null;
         return { ...t, track_id: m[i]?.track_id ?? null, archive_title: m[i]?.title ?? null,
