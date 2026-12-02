@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy & terms · Static-Cuts//", a
 
 export default function LegalPage() {
   return (
-    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 1 December 2026."
+    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 2 December 2026."
       sections={[["plain", "In plain English"], ["privacy", "Privacy"], ["terms", "Terms"], ["premium", "Premium & payments"]]}>
       <InfoSection id="plain" title="In plain English" className="if-plain">
         <p className="if-p">
@@ -130,6 +130,18 @@ export default function LegalPage() {
           archive. Be accurate, be respectful in comments, and don&apos;t submit anything you know
           to be false. Repeated bad-faith submissions or abusive behavior toward other users can
           result in your account being restricted or removed.
+        </p>
+            </div>
+          </details>
+          <details className="if-q" id="copying">
+            <summary>Copying the archive</summary>
+            <div className="if-a">
+        <p>
+          The archive is collected, checked and organised by hand, and the database as a whole belongs to Static-Cuts//.
+          You&apos;re welcome to share links and quote individual songs. Please don&apos;t copy it in bulk (by scraping,
+          crawling or automated downloading), republish it, or use it to train AI models without permission. If you want
+          the data for a fan site, bot or project, ask for an API key at{" "}
+          <a href="mailto:hello@static-cuts.com" className="text-link">hello@static-cuts.com</a>.
         </p>
             </div>
           </details>
