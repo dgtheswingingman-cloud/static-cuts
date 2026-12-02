@@ -61,6 +61,7 @@ class MainActivity : Activity() {
         val start = intent?.data?.takeIf { it.host == "static-cuts.com" }?.toString() ?: "https://static-cuts.com/"
         if (savedInstanceState == null) web.loadUrl(start) else web.restoreState(savedInstanceState)
         PlayQueue.flush(this)
+        if (savedInstanceState == null) Updater.check(this)
     }
 
     override fun onNewIntent(intent: Intent) {
