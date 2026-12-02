@@ -7,16 +7,18 @@ import "../styles/wrapped.css";
 // →) to go on, ← to go back.
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { shareBlob, yearDeepCut, yearHijack, yearMissed, yearOffGrid, yearOnRepeat, yearUnwrapped, type ListeningData } from "../components/cards";
 
-export default function Wrapped({ data, onClose }: { data: ListeningData; onClose: () => void }) {
-  const [slides, setSlides] = useState<{ name: string; url: string; blob: Blob }[] | null>(null);
-  const [i, setI] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const review = data;
+export type Slide = { name: string; url: string; blob: Blob };
 
-  // Draw every slide.
+// Draws every slide in the background as soon as the page has the data, so
+// pressing play shows them straight away.
+export function useSlides(data: ListeningData | null) {
+  const [slides, setSlides] = useState<Slide[] | null>(null);
   useEffect(() => {
+    setSlides(null);
+    if (!data) return;
     let gone = false;
     const made: string[] = [];
     (async () => {
@@ -30,7 +32,7 @@ export default function Wrapped({ data, onClose }: { data: ListeningData; onClos
         ...(data.deepCut ? [["deep-cut", () => yearDeepCut(data)] as [string, () => Promise<Blob | null>]] : []),
         ["end", () => yearUnwrapped(data)],
       ];
-      const out: { name: string; url: string; blob: Blob }[] = [];
+      const out: Slide[] = [];
       for (const [name, draw] of plan) {
         const blob = await draw();
         if (gone) return;
@@ -43,6 +45,13 @@ export default function Wrapped({ data, onClose }: { data: ListeningData; onClos
     })();
     return () => { gone = true; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [data]);
+  return slides;
+}
+
+export default function Wrapped({ data, slides, onClose }: { data: ListeningData; slides: Slide[] | null; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const review = data;
 
   const total = slides?.length ?? 0;
   useEffect(() => {
@@ -63,7 +72,8 @@ export default function Wrapped({ data, onClose }: { data: ListeningData; onClos
     setBusy(false);
   }
 
-  return (
+  // On top of everything (the side menu included).
+  return createPortal(
     <div className="wrapped" role="dialog" aria-label={`Your ${review.year}`}>
       <div className="wrapped-bars">
         {(slides ?? [null]).map((_, k) => <span key={k} className={k <= i ? "on" : ""} />)}
@@ -84,6 +94,7 @@ export default function Wrapped({ data, onClose }: { data: ListeningData; onClos
         <button className="tab" disabled={busy || !s} onClick={share}>{busy ? "…" : "Share this slide//"}</button>
         <span className="comment-meta">{total ? `${i + 1} / ${total}` : ""}</span>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -71,3 +71,17 @@
 .yr-alt { margin: 0 0 18px; }
 .yr-alt summary { cursor: pointer; font-size: 0.82rem; color: var(--smoke); }
 .yr-alt .yr-upload { margin: 10px 0 0; border-top: 0; padding-top: 0; }
+
+/* Logged out: what Unwrapped is. */
+.yr-pitch { border: 1.5px solid #ff3355; border-radius: 12px; overflow: hidden; margin-top: 12px;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 6px), color-mix(in srgb, var(--void) 90%, transparent); }
+.yr-pitch-body { padding: 22px 20px 26px; }
+.yr-pitch-term { margin: 0 0 18px; font-family: var(--font-mono), monospace; font-size: 0.8rem; line-height: 1.6; color: var(--smoke); white-space: pre-wrap; }
+.yr-pitch-title { margin: 0 0 14px; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase;
+  font-size: clamp(2.6rem, 11vw, 5rem); line-height: 0.95; color: var(--bone); text-shadow: -4px 0 rgba(255, 51, 85, 0.85), 4px 0 rgba(34, 211, 238, 0.85); }
+.yr-pitch-lead { margin: 0 0 14px; color: var(--bone); line-height: 1.5; max-width: 560px; }
+.yr-pitch-list { margin: 0 0 20px; padding-left: 18px; color: var(--smoke); line-height: 1.7; }
+.yr-pitch-list b { color: var(--bone); }
+.yr-pitch-cta { display: inline-block; font-size: 1rem; }
+.yr-pitch-small { margin: 14px 0 0; font-size: 0.78rem; color: var(--smoke); }
+.yr-closed { margin-bottom: 8px; }
