@@ -8,7 +8,7 @@ import "../styles/wrapped.css";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { shareBlob, yearDeepCut, yearHijack, yearMissed, yearOffGrid, yearOnRepeat, yearUnwrapped, type ListeningData } from "../components/cards";
+import { shareBlob, yearDeepCut, yearHijack, yearMissed, yearOffGrid, yearOnRepeat, yearSummary, type ListeningData } from "../components/cards";
 
 export type Slide = { name: string; url: string; blob: Blob };
 
@@ -30,7 +30,7 @@ export function useSlides(data: ListeningData | null) {
           ["missed", () => yearMissed(data)] as [string, () => Promise<Blob | null>],
         ] : []),
         ...(data.deepCut ? [["deep-cut", () => yearDeepCut(data)] as [string, () => Promise<Blob | null>]] : []),
-        ["end", () => yearUnwrapped(data)],
+        ["summary", () => yearSummary(data)],
       ];
       const out: Slide[] = [];
       for (const [name, draw] of plan) {

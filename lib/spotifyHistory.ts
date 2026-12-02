@@ -2,7 +2,9 @@
 // files inside it) in the browser: nothing is uploaded. Used by Your Year for
 // people without Last.fm (owner, 2 Dec). Works with both kinds of download:
 //   "Extended streaming history": Streaming_History_Audio_*.json, with
-//     spotify_track_uri; local files have uris starting "spotify:local:".
+//     spotify_track_uri. Spotify doesn't log local-file plays on its servers,
+//     so they're normally missing here (2 Dec research); any that do show up
+//     with a "spotify:local:" uri are marked as local.
 //   "Account data": StreamingHistory_music_*.json (the last year, no uris).
 
 export type HistoryPlay = { artist: string; title: string; ms: number; at: string; local: boolean };
