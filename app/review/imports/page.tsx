@@ -28,10 +28,10 @@ type Suggestion = {
   decided_at?: string | null;
 };
 
-const SOURCE_NAMES: Record<string, string> = { genius: "Genius", lastfm: "Last.fm", spotify: "Spotify", sheet: "Community sheet", local: "Someone's music files" };
-const SOURCE_SHORT: Record<string, string> = { genius: "Genius", lastfm: "Last.fm", spotify: "Spotify", sheet: "Sheet", local: "Local Cuts" };
-const SOURCE_ICON: Record<string, string> = { genius: "G", lastfm: "♫", spotify: "◉", sheet: "▦", local: "▤" };
-const SOURCE_TINT: Record<string, string> = { genius: "#F5B841", lastfm: "#FF3355", spotify: "#22C55E", sheet: "#8B7CF6", local: "#22D3EE" };
+const SOURCE_NAMES: Record<string, string> = { genius: "Genius", lastfm: "Last.fm", spotify: "Spotify", sheet: "Community sheet", local: "Someone's music files", plays: "Played on phones" };
+const SOURCE_SHORT: Record<string, string> = { genius: "Genius", lastfm: "Last.fm", spotify: "Spotify", sheet: "Sheet", local: "Local Cuts", plays: "Phone plays" };
+const SOURCE_ICON: Record<string, string> = { genius: "G", lastfm: "♫", spotify: "◉", sheet: "▦", local: "▤", plays: "▶" };
+const SOURCE_TINT: Record<string, string> = { genius: "#F5B841", lastfm: "#FF3355", spotify: "#22C55E", sheet: "#8B7CF6", local: "#22D3EE", plays: "#FB7185" };
 // A server-side "approve all" / "dismiss all" (import_bulk_jobs).
 type BulkJob = { id: number; kind: "approve" | "dismiss"; total: number; done: number; added: number; skipped: number; failed: number;
   label: string | null; created_at: string; finished_at: string | null; cancelled: boolean; error: string | null };

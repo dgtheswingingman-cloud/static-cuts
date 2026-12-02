@@ -81,6 +81,10 @@ class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun flush() = PlayQueue.flush(activity)
 
+    // The "No signal" screen's Try again.
+    @JavascriptInterface
+    fun retry() = activity.retry()
+
     // ---- Local Cuts (app/local/desktop.ts)
     @JavascriptInterface
     fun lcFolders(): String = LocalFolders.folders(activity).toString()

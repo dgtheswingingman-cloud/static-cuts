@@ -32,6 +32,8 @@ type Prefs = {
   show_on_social: boolean;
   notify_followed_daily: boolean;
   notify_collected: boolean;
+  notify_played_released: boolean;
+  collect_from_plays: boolean;
 };
 type Me = { display_name: string | null; avatar_url: string | null; created_at: string | null };
 
@@ -47,6 +49,8 @@ const PRIVACY: [keyof Prefs, string][] = [
 const NOTIFY: [keyof Prefs, string][] = [
   ["notify_followed_daily", "Daily round-up for artists I follow"],
   ["notify_collected", "Tell me when songs I've collected change status"],
+  ["notify_played_released", "Tell me when a leak I play a lot gets released (phone scrobbling)"],
+  ["collect_from_plays", "Add leaks I play to my collection (phone scrobbling)"],
 ];
 
 export default function SettingsPage() {
@@ -65,7 +69,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!user) return;
     supabase.from("profiles")
-      .select("display_name, avatar_url, created_at, show_completion_pct, show_collected_tracks, show_ratings, show_followed_artists, show_contributions, show_on_supporters, show_on_social, notify_followed_daily, notify_collected")
+      .select("display_name, avatar_url, created_at, show_completion_pct, show_collected_tracks, show_ratings, show_followed_artists, show_contributions, show_on_supporters, show_on_social, notify_followed_daily, notify_collected, notify_played_released, collect_from_plays")
       .eq("id", user.id).single()
       .then(({ data }) => {
         if (!data) return;

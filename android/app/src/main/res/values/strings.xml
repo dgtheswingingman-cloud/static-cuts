@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_search">Search</string>
+    <string name="sc_listening">Your listening</string>
+    <string name="sc_local">Local Cuts</string>
+</resources>
