@@ -331,7 +331,7 @@ function ListenBox({ title, songs, note }: { title: string; songs: LfTrack[]; no
               ? <img className="yr-pic" src={thumb(s.cover_url)} alt="" />
               : <span className="yr-pic" />}
             <span className="yr-row-main"><b>{s.title}</b><span>{s.artist}</span></span>
-            <span className="yr-num">{s.plays.toLocaleString("en-GB")} plays</span>
+            <span className="yr-num">{s.plays.toLocaleString("en-GB")} play{s.plays === 1 ? "" : "s"}</span>
           </>
         );
         return s.track_id
