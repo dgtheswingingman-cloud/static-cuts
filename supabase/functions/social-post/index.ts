@@ -48,7 +48,7 @@ async function save(key: string, value: string) {
   await db.from("sc_private_settings").upsert({ key, value }, { onConflict: "key" });
 }
 
-async function slide(id: string, f: "ig" | "x", n: number): Promise<Uint8Array> {
+async function slide(id: string, f: "ig" | "x" | "tt", n: number): Promise<Uint8Array> {
   const r = await fetch(`${SITE}/api/social-slide?id=${id}&f=${f}&n=${n}&v=${SLIDE_V}`, {
     headers: { "User-Agent": "static-cuts-social-post" }, signal: AbortSignal.timeout(45000),
   });
@@ -233,9 +233,88 @@ async function pickAudio(token: string, userId: string, postId: string): Promise
   return { id: String(pick.audio_id), title: String(pick.title), artist: String(pick.display_artist), exact: false };
 }
 
+// ---- Genre sounds (owner asked 2 Dec) --------------------------------------
+// Instagram doesn't let apps use our artists' own songs, so the daily Reels
+// get a stock track from Instagram's library that suits the song's genre.
+// Picked by hand from what the library has (its own search is too loose:
+// "rock" brings up Christmas songs), found again by exact title and artist.
+const GENRE_SOUNDS: Record<string, [string, string][]> = {
+  rap: [["No Limit", "Maxsickboy"], ["Memphis Tires (Instrumental)", "Company Money"], ["Big Leagues (Instrumental)", "Mike Floss"],
+        ["Dark (Slowed)", "Tony Dark Eyes"], ["Climb", "Maxsickboy"], ["Legendary", "LAVLO"], ["In My Bag", "Mazbou Q"], ["Drift Skunk", "Company Money"]],
+  rock: [["Never Surrender (Instrumental)", "Destroyer Creator"], ["Punk Power!", "TrackTribe"], ["Fuzzy Garage", "Ethan Schreiber"],
+         ["Grunge Town", "Ecklectic Music"], ["Rock Out", "Ecklectic Music"], ["Metal To The Pedal", "Global Genius"], ["Kickstand", "Lance Taber"]],
+  electronic: [["Masquerade", "Company Money"], ["Shizuka", "Adam Griffith, Austin Woodward"], ["Euphoria Rave (Instrumental)", "bbox"],
+               ["Stillness", "Daria Novo"], ["Electronic", "erloom"]],
+  rnb: [["Rings", "Otis McDonald"], ["Understory", "Ross Lara"], ["I Got You (Instrumental)", "Maile"], ["Candy", "Mike Floss"]],
+};
+
+function genreGroup(g: string): string {
+  const x = g.toLowerCase();
+  if (/hip.?hop|rap|trap|drill|grime/.test(x)) return "rap";
+  if (/rock|metal|punk|grunge|hardcore/.test(x)) return "rock";
+  if (/electronic|ambient|dance|house|techno|hyperpop|alternative/.test(x)) return "electronic";
+  if (/r&b|rnb|soul|pop/.test(x)) return "rnb";
+  return "rap";
+}
+
+// The post's song's genre, else the artist's most common one.
+async function postGenre(postId: string): Promise<string> {
+  const { data } = await db.from("social_posts").select("kind, ref").eq("id", postId).maybeSingle();
+  const r = (data?.ref ?? {}) as any;
+  const song = r.songs?.[0] ?? r.leaked?.[0] ?? r;
+  if (song?.id) {
+    const { data: t } = await db.from("tracks").select("genre, artist_id").eq("id", song.id).maybeSingle();
+    if (t?.genre) return genreGroup(t.genre);
+    const aid = t?.artist_id ?? song.artist_id ?? r.artist_id;
+    if (aid) {
+      const { data: g } = await db.from("tracks").select("genre").eq("artist_id", aid).not("genre", "is", null).limit(200);
+      const count: Record<string, number> = {};
+      for (const x of (g ?? []) as any[]) { const k = genreGroup(x.genre); count[k] = (count[k] ?? 0) + 1; }
+      const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+      if (best) return best[0];
+    }
+  }
+  return "rap";
+}
+
+async function genreAudio(token: string, userId: string, postId: string): Promise<Audio | null> {
+  if (!isFbToken(token)) return null;
+  const pool = [...(GENRE_SOUNDS[await postGenre(postId)] ?? GENRE_SOUNDS.rap)].sort(() => Math.random() - 0.5);
+  for (const [title, artist] of pool.slice(0, 4)) {
+    const hit = (await igAudio(token, userId, `${title} ${artist}`))
+      .find((a) => a?.audio_id && norm(String(a.title ?? "")) === norm(title) && norm(String(a.display_artist ?? "")) === norm(artist));
+    if (hit) return { id: String(hit.audio_id), title: String(hit.title), artist: String(hit.display_artist), exact: false };
+  }
+  return null;
+}
+
+// Full-screen 9:16 frame from the tall (TikTok) picture: fitted to the
+// height, with a darkened, zoomed copy of itself filling the thin sides.
+async function reelFrame(p: Due): Promise<Image> {
+  const tall = await decode(await slide(p.id, "tt", 1)) as Image;
+  const bg = tall.clone().resize(REEL_W, Image.RESIZE_AUTO);
+  bg.crop(0, Math.max(0, Math.round((bg.height - REEL_H) / 2)), REEL_W, Math.min(REEL_H, bg.height));
+  const px = bg.bitmap;
+  for (let i = 0; i < px.length; i += 4) { px[i] = px[i] * 0.3; px[i + 1] = px[i + 1] * 0.3; px[i + 2] = px[i + 2] * 0.3; }
+  const canvas = new Image(REEL_W, REEL_H).fill(Image.rgbaToColor(7, 7, 7, 255));
+  canvas.composite(bg, 0, 0);
+  const fg = tall.resize(Image.RESIZE_AUTO, REEL_H);
+  canvas.composite(fg, Math.round((REEL_W - fg.width) / 2), 0);
+  return canvas;
+}
+
 // The post's pictures, centred on the site's dark background, as a 9:16 video.
 async function reelUrl(p: Due, n: number): Promise<string> {
   const frames: Uint8Array[] = [];
+  if (ALWAYS_REEL.has(p.kind)) {
+    const frame = await reelFrame(p);
+    // The same full-screen frame is the Reel's cover.
+    const { error: ce } = await db.storage.from("social").upload(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`,
+      await frame.encodeJPEG(88), { contentType: "image/jpeg", upsert: true });
+    if (ce) throw new Error(`cover upload: ${ce.message}`);
+    const video = glitchVideo(new Uint8Array(frame.bitmap.buffer), 15, 0, REEL_H);
+    return await saveVideo(p, video);
+  }
   for (let i = 1; i <= n; i++) {
     const pic = await decode(await slide(p.id, "ig", i)) as Image;
     const canvas = new Image(REEL_W, REEL_H).fill(Image.rgbaToColor(7, 7, 7, 255));
@@ -245,6 +324,10 @@ async function reelUrl(p: Due, n: number): Promise<string> {
   // One picture: a little glitch movement over it. Several: shown in turn.
   const top = Math.round((REEL_H - 1350) / 2);
   const video = n === 1 ? glitchVideo(frames[0], 15, top, 1350) : stillVideo(frames, Math.max(5, Math.round(15 / n)));
+  return await saveVideo(p, video);
+}
+
+async function saveVideo(p: Due, video: Uint8Array): Promise<string> {
   const path = `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}.mp4`;
   const { error } = await db.storage.from("social").upload(path, video, { contentType: "video/mp4", upsert: true });
   if (error) throw new Error(`video upload: ${error.message}`);
@@ -256,7 +339,9 @@ const soundLine = (a: Audio) => `🎵 ${a.exact ? "" : "Sound: "}${a.title} – 
 async function reelContainer(p: Due, token: string, userId: string, a: Audio | null): Promise<string> {
   const n = SLIDES[p.kind]?.ig ?? 1;
   const video = await reelUrl(p, n);
-  const cover = await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-1`);
+  const cover = ALWAYS_REEL.has(p.kind)
+    ? db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`).data.publicUrl
+    : await toJpegUrl(await slide(p.id, "ig", 1), `${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-1`);
   const tags = p.caption.lastIndexOf("\n\n#");
   const caption = !a ? p.caption
     : tags >= 0 ? `${p.caption.slice(0, tags)}\n\n${soundLine(a)}${p.caption.slice(tags)}` : `${p.caption}\n\n${soundLine(a)}`;
@@ -267,14 +352,15 @@ async function reelContainer(p: Due, token: string, userId: string, a: Audio | n
   return id;
 }
 
-// Owner (2 Dec): the one-picture daily posts go out as Reels, with the glitch
-// movement; he adds the song himself afterwards in the app if Instagram had
-// none. The others are Reels only when Instagram has a song for them.
+// Owner (2 Dec): the one-picture daily posts go out as full-screen Reels with
+// the glitch movement and a genre sound (Reels can't get music added after
+// posting). The others are Reels only when Instagram has a song for them.
 const ALWAYS_REEL = new Set(["song_of_day", "on_this_day"]);
 
 async function postInstagram(p: Due, token: string, userId: string): Promise<string> {
   // A Reel. If anything about the Reel fails, the picture post still goes out.
-  const a = await pickAudio(token, userId, p.id).catch(() => null);
+  let a = await pickAudio(token, userId, p.id).catch(() => null);
+  if (!a && ALWAYS_REEL.has(p.kind)) a = await genreAudio(token, userId, p.id).catch(() => null);
   if (a || ALWAYS_REEL.has(p.kind)) {
     try {
       const creation = await reelContainer(p, token, userId, a);
@@ -316,14 +402,17 @@ Deno.serve(async (req) => {
     const pid = (ask.audio_test || ask.reel_test)!;
     try {
       const fb = isFbToken(token);
-      const a = await pickAudio(token, uid, pid);
-      const songs = await postSongs(pid);
+      const { data: k } = await db.from("social_posts").select("kind").eq("id", pid).maybeSingle();
+      let a = await pickAudio(token, uid, pid);
+      if (!a && ALWAYS_REEL.has(String(k?.kind))) a = await genreAudio(token, uid, pid);
+      const songs = { ...(await postSongs(pid)), genre: await postGenre(pid) };
       if (!ask.reel_test) return json({ ok: true, facebook_token: fb, songs, audio: a, search: audioNote });
       const { data: row } = await db.from("social_posts").select("id,kind,post_date,captions").eq("id", pid).maybeSingle();
       const p: Due = { id: row!.id, kind: row!.kind, post_date: row!.post_date, caption: (row!.captions as Record<string, string>)?.instagram ?? "" };
       const started = Date.now();
       const id = await reelContainer(p, token, uid, a);
-      return json({ ok: true, facebook_token: fb, audio: a, draft_ready: !!id, seconds: Math.round((Date.now() - started) / 1000) });
+      const preview = db.storage.from("social").getPublicUrl(`${p.post_date}-${p.kind}-${p.id.slice(0, 8)}-reel.jpg`).data.publicUrl;
+      return json({ ok: true, facebook_token: fb, audio: a, draft_ready: !!id, seconds: Math.round((Date.now() - started) / 1000), preview });
     } catch (e) {
       return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 500) }, 500);
     }
