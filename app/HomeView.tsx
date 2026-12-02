@@ -12,7 +12,7 @@ import { useIsAdmin, usePersonalUser } from "./useIsAdmin";
 import OnThisDay from "./OnThisDay";
 import HomeLeaders from "./components/HomeLeaders";
 import { local as safeLocal } from "@/lib/safeStorage";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import HeroCollage from "./components/HeroCollage";
 import HomeFeed from "./components/HomeFeed";
 import { thumb } from "@/lib/thumb";
@@ -465,7 +465,11 @@ export default function HomeView({ children }: { children?: ReactNode }) {
               return (
                 <Link key={a.id} href={`/artist/${a.id}`}
                   className={`card ${pinnedIds.has(a.id) ? "pinned" : ""} ${photos[a.id] ? "has-photo" : ""}`}
-                  style={photos[a.id] ? ({ "--card-img": `url("${thumb(photos[a.id], 400)}")` } as CSSProperties) : undefined}>
+>
+                  {photos[a.id] && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="card-photo" src={thumb(photos[a.id], 400)} alt="" loading="lazy" decoding="async" />
+                  )}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 6 }}>
                     <div className="count">{String(a.trackCount).padStart(4, "0")} TRACKS LOGGED</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

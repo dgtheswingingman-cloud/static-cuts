@@ -201,11 +201,21 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
   }, [id]);
   const [eraFocus, setEraFocus] = useState<string | null>(null);
   const [eraSongs, setEraSongs] = useState<EraSong[] | null>(null);
+  // The overview only needs the 5 latest songs and the first year, so it gets
+  // just those; the full eras list (over 1 MB for the biggest artists) loads
+  // when the Eras tab is opened.
+  const [latestSongs, setLatestSongs] = useState<{ since: string | null; latest: EraSong[] } | null>(null);
   useEffect(() => {
     setEraSongs(null);
+    setLatestSongs(null);
     if (new URLSearchParams(window.location.search).get("highlight")) setArtistTab("songs");
-    supabase.rpc("rpc_artist_eras", { p_artist: id }).then(({ data }) => setEraSongs((data as { songs: EraSong[] } | null)?.songs ?? []));
+    supabase.rpc("rpc_artist_latest", { p_artist: id }).then(({ data }) =>
+      setLatestSongs((data as { since: string | null; latest: EraSong[] } | null) ?? { since: null, latest: [] }));
   }, [id]);
+  useEffect(() => {
+    if (artistTab !== "eras" || eraSongs) return;
+    supabase.rpc("rpc_artist_eras", { p_artist: id }).then(({ data }) => setEraSongs((data as { songs: EraSong[] } | null)?.songs ?? []));
+  }, [artistTab, eraSongs, id]);
   const [owned, setOwned] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
@@ -1677,8 +1687,8 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
   // tapes and song eras live on the Eras page.
   // Projects = official albums and EPs (from Deezer), newest first.
   const projects = projectList ?? [];
-  const activeSince = (eraSongs ?? []).reduce<string | null>((min, x) => { const d = dateOf(x); return d && (!min || d < min) ? d : min; }, null);
-  const latest = [...(eraSongs ?? [])].filter((x) => dateOf(x)).sort((a, b) => (dateOf(b) ?? "").localeCompare(dateOf(a) ?? "")).slice(0, 5);
+  const activeSince = latestSongs?.since ?? null;
+  const latest = latestSongs?.latest ?? [];
   const shortDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
   const IconDots = <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
   const IconShare = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 5l7 6-7 6v-3.5c-5 0-8.5 1.5-11 5 1-5 4-9.5 11-10.5z" /></svg>;
@@ -2026,8 +2036,8 @@ export default function ArtistView({ children }: { children?: React.ReactNode })
                 <h2>Latest activity</h2>
                 <button onClick={() => setArtistTab("songs")}>View all →</button>
               </div>
-              {!eraSongs && <div className="empty-state">loading…</div>}
-              {eraSongs && latest.length === 0 && <div className="comment-meta">No dated songs yet.</div>}
+              {!latestSongs && <div className="empty-state">loading…</div>}
+              {latestSongs && latest.length === 0 && <div className="comment-meta">No dated songs yet.</div>}
               {latest.length > 0 && (
                 <div className="sp-versions">
                   {latest.map((x) => (
