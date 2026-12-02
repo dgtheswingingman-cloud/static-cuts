@@ -7,6 +7,7 @@
 // opens. Outside the app this explains where to get it.
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
 type AppBridge = {
@@ -58,7 +59,7 @@ export default function PhoneScrobbling() {
       <span className="st-logo st-scrobble" aria-hidden="true">▶</span>
       <span className="st-conn-text">
         <strong>Phone scrobbling</strong>
-        {!inApp && <span>In the Static-Cuts Android app, this logs every song you play on your phone (Spotify and local files too) to your account, so Your Year counts it all.</span>}
+        {!inApp && <span>In the Static-Cuts Android app, this logs every song you play on your phone (Spotify and local files too) to your account, so Unwrapped and Your listening count it all.</span>}
         {inApp && !status?.linked && <span>Log every song you play on this phone, local files included. Android will ask you to give Static-Cuts notification access: that&apos;s how it sees what&apos;s playing (it never reads your notifications).</span>}
         {inApp && status?.linked && !status.access && <span>Almost there: turn on notification access for Static-Cuts.</span>}
         {inApp && on && (
@@ -70,7 +71,8 @@ export default function PhoneScrobbling() {
         )}
         {latest && latest.length > 0 && (
           <span className="st-scrobble-latest">
-            Latest: {latest.slice(0, 3).map((p) => `${p.artist} – ${p.title}`).join(" · ")}
+            Latest: {latest.slice(0, 3).map((p) => `${p.artist} – ${p.title}`).join(" · ")}{" "}
+            <Link href="/listening" className="text-link">See your listening →</Link>
           </span>
         )}
       </span>

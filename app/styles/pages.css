@@ -80,3 +80,4 @@
 .pg-songgrid > .sp-version { margin: 0; min-width: 0; }
 .pg-more { display: block; margin: 12px auto 0; font-family: var(--font-mono), monospace; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 16px; border: 1.5px solid var(--hair-strong); border-radius: 4px; background: none; color: var(--bone); cursor: pointer; }
 .pg-more:hover { border-color: var(--accent); }
+.pg-recent { margin-bottom: 14px; }

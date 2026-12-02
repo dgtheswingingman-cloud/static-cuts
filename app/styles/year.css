@@ -69,6 +69,10 @@
 .yr-upload .tab { display: inline-block; cursor: pointer; }
 .yr-upload-note { display: block; margin-top: 8px; font-family: var(--font-mono), monospace; font-size: 0.75rem; color: var(--bone); }
 .yr-alt { margin: 0 0 18px; }
+.yr-source { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -8px 0 18px; font-family: var(--font-mono), monospace; font-size: 0.72rem; color: var(--smoke); }
+.yr-source span { margin-right: 4px; }
+.yr-source button { font: inherit; padding: 7px 11px; border: 1.5px solid var(--hair-strong); border-radius: 4px; background: none; color: var(--smoke); cursor: pointer; }
+.yr-source button.on { border-color: var(--accent); color: var(--bone); }
 .yr-alt summary { cursor: pointer; font-size: 0.82rem; color: var(--smoke); }
 .yr-alt .yr-upload { margin: 10px 0 0; border-top: 0; padding-top: 0; }
 

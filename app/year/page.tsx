@@ -9,6 +9,8 @@ import "../styles/year.css";
 // Seasonal (owner, 2 Dec): open while Spotify's recap is out, roughly
 // December to early January (rpc_unwrapped_season). Logged out, the page
 // pitches it, since every shared slide links here (see Pitch below).
+// Plays come from Last.fm or from the Static-Cuts Android app (its phone
+// scrobbler), whichever has more this year; you can switch between them.
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -52,6 +54,8 @@ function YearInner() {
   const [r, setR] = useState<Review | null>(null);
   const [playing, setPlaying] = useState(false);
   const [lf, setLf] = useState<Lf | null>(null);
+  const [ph, setPh] = useState<Lf | null>(null);
+  const [pick, setPick] = useState<"lastfm" | "phone" | null>(null);
   const [who, setWho] = useState<{ name: string; accent: string | null } | null>(null);
   // Open while the recap season runs; ?preview=1 opens it any time (to check it).
   const [season, setSeason] = useState<{ open: boolean; year: number } | null>(null);
@@ -61,29 +65,34 @@ function YearInner() {
   const open = !!season && (season.open || params.get("preview") === "1");
   const uYear = season?.year ?? now;
 
-  // Your listening, from Last.fm (this calendar year). Kept on this device
-  // for a day, so it's quick to come back to and doesn't use up Last.fm calls.
+  // Your listening this calendar year, from Last.fm and from the app. Kept on
+  // this device for a while, so it's quick to come back to and doesn't use up
+  // Last.fm calls (Last.fm a day; the app's plays an hour, as they keep coming).
   useEffect(() => {
     if (!user || !open) return;
-    const key = `sc-unwrapped:${user.id}:${uYear}`;
-    try {
-      const c = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (c && Date.now() - c.at < 24 * 3600 * 1000 && c.data?.tracks) { setLf(c.data); return; }
-    } catch { /* no saved copy */ }
     // Exactly this year (1 Jan to now, or to 31 Dec once it's January).
     const from = Math.floor(Date.UTC(uYear, 0, 1) / 1000);
     const to = Math.min(Math.floor(Date.now() / 1000), Math.floor(Date.UTC(uYear + 1, 0, 1) / 1000));
-    supabase.functions.invoke("lastfm-me", { body: { period: "12month", limit: 1000, deep_cut: true, from, to } })
-      .then(async ({ data, error }) => {
-        if (data) {
-          setLf(data as Lf);
-          try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* storage full or blocked */ }
-          return;
-        }
-        let msg = error?.message ?? "Couldn't reach Last.fm.";
-        try { const b = await (error as { context?: Response })?.context?.json(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
-        setLf({ error: msg });
-      });
+    const load = (source: "lastfm" | "phone", set: (x: Lf) => void, hours: number) => {
+      const key = source === "phone" ? `sc-unwrapped-phone:${user.id}:${uYear}` : `sc-unwrapped:${user.id}:${uYear}`;
+      try {
+        const c = JSON.parse(localStorage.getItem(key) ?? "null");
+        if (c && Date.now() - c.at < hours * 3600 * 1000 && c.data?.tracks) { set(c.data); return; }
+      } catch { /* no saved copy */ }
+      supabase.functions.invoke("lastfm-me", { body: { period: "12month", limit: 1000, deep_cut: true, from, to, source } })
+        .then(async ({ data, error }) => {
+          if (data) {
+            set(data as Lf);
+            try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* storage full or blocked */ }
+            return;
+          }
+          let msg = error?.message ?? "Couldn't reach Last.fm.";
+          try { const b = await (error as { context?: Response })?.context?.json(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
+          set({ error: msg });
+        });
+    };
+    load("lastfm", setLf, 24);
+    load("phone", setPh, 1);
   }, [user?.id, open, uYear]);
   useEffect(() => {
     if (!user) return;
@@ -132,7 +141,13 @@ function YearInner() {
     }
   }
 
-  const src: Lf | null = fromFile ?? (lf?.tracks?.length ? lf : null);
+  const plays = (x: Lf | null) => (x?.tracks ?? []).reduce((a, t) => a + t.plays, 0);
+  const hasLf = !!lf?.tracks?.length, hasPh = !!ph?.tracks?.length;
+  // Whichever counted more plays, unless you picked one.
+  const auto: "lastfm" | "phone" | null = hasPh && (!hasLf || plays(ph) > plays(lf)) ? "phone" : hasLf ? "lastfm" : null;
+  const using = pick && (pick === "phone" ? hasPh : hasLf) ? pick : auto;
+  const src: Lf | null = fromFile ?? (using === "phone" ? ph : using === "lastfm" ? lf : null);
+  const srcName = fromFile ? "your Spotify history" : using === "phone" ? "the Static-Cuts app" : "Last.fm";
   // Photos of the top artists, for the summary slide.
   const [artistPics, setArtistPics] = useState<Record<string, string | null>>({});
   useEffect(() => {
@@ -150,7 +165,7 @@ function YearInner() {
     const dc = src.deep_cut;
     return {
       year: uYear, name: who.name, accent: who.accent, url: "static-cuts.com/year",
-      source: fromFile ? "your Spotify history" : "Last.fm",
+      source: srcName,
       totalPlays: tracks.reduce((a, t) => a + t.plays, 0),
       topSongs: tracks.slice(0, 5).map(song),
       offGrid: off.map(song), offGridPlays: off.reduce((a, t) => a + t.plays, 0),
@@ -158,9 +173,9 @@ function YearInner() {
       topArtists: (src.artists ?? []).slice(0, 5).map((a) => ({ name: a.name, image: a.artist_id ? artistPics[a.artist_id] ?? null : null })),
       deepCut: dc ? { ...song(dc), listeners: dc.listeners } : null,
     };
-  }, [src, who, uYear, fromFile, artistPics]);
+  }, [src, who, uYear, srcName, artistPics]);
   const slides = useSlides(open ? listening : null);
-  const noLastfm = !!lf?.error && /link your last\.fm/i.test(lf.error);
+  const noLastfm = !!lf?.error && /link your last\.fm/i.test(lf.error) && !hasPh;
   const [pics, setPics] = useState<Record<string, string | null>>({});
   const [covers, setCovers] = useState<Record<string, { cover: string | null }>>({});
 
@@ -203,16 +218,24 @@ function YearInner() {
       </div>
       <p className="yr-lead">
         Spotify&apos;s recap can&apos;t see your local files, so your leaks never count. We count them, from your
-        Last.fm plays this year.
+        {using === "phone" && !fromFile ? " phone plays (the Static-Cuts app)" : fromFile ? " Spotify history" : " Last.fm plays"} this year.
       </p>
+      {hasLf && hasPh && !fromFile && (
+        <div className="yr-source" role="group" aria-label="Count plays from">
+          <span>Count plays from</span>
+          <button className={using === "lastfm" ? "on" : ""} onClick={() => setPick("lastfm")}>Last.fm · {plays(lf).toLocaleString("en-GB")}</button>
+          <button className={using === "phone" ? "on" : ""} onClick={() => setPick("phone")}>Static-Cuts app · {plays(ph).toLocaleString("en-GB")}</button>
+        </div>
+      )}
 
       {playing && listening && <Wrapped data={listening} slides={slides} onClose={() => setPlaying(false)} />}
-      {!lf && !fromFile && user && <div className="empty-state">Breaking into your year…</div>}
+      {!lf && !hasPh && !fromFile && user && <div className="empty-state">Breaking into your year…</div>}
       {noLastfm && !fromFile && (
         <div className="yr-hijack">
           <div className="yr-hijack-bar">SIGNAL LOST /// SIGNAL LOST /// SIGNAL LOST</div>
           <p><b>Link your Last.fm to unwrap your year.</b> Spotify sends every play to Last.fm, local files included,
-            so that&apos;s where your leaks show up.</p>
+            so that&apos;s where your leaks show up. On Android, the Static-Cuts app can count your plays itself
+            (Settings → Phone scrobbling).</p>
           <Link href="/settings#lastfm" className="tab">Link Last.fm//</Link>
           <HistoryUpload busy={fileBusy} onFiles={loadHistory} />
         </div>
@@ -223,7 +246,7 @@ function YearInner() {
           <HistoryUpload busy={fileBusy} onFiles={loadHistory} />
         </details>
       )}
-      {lf?.error && !noLastfm && <div className="empty-state">{lf.error}</div>}
+      {lf?.error && !noLastfm && !hasPh && <div className="empty-state">{lf.error}</div>}
 
       {listening && (
         <>

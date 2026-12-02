@@ -200,6 +200,19 @@ export default function LibraryPage() {
         </Link>
       </section>
 
+      {user && (
+        <section>
+          <div className="sp-head lb-head"><h2><span className="sr-icon" aria-hidden="true">▶</span>Your listening</h2></div>
+          <Link href="/listening" className="lb-card">
+            <span className="sp-version-text">
+              <strong>What you&apos;ve been playing</strong>
+              <span>Your most-played songs and artists this week, month or year, local files included. From Last.fm or the Static-Cuts app.</span>
+            </span>
+            <span aria-hidden="true" className="hf-chev">›</span>
+          </Link>
+        </section>
+      )}
+
       <section>
         <div className="sp-head lb-head"><h2><span className="sr-icon" aria-hidden="true">⇅</span>Import &amp; export</h2></div>
         <Link href="/collection/import" className="lb-card lb-import">
