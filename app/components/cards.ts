@@ -523,6 +523,8 @@ export type ListeningData = {
   // Your favourite artist's song you played that fewest people listen to
   // (Last.fm listeners; null: so rare it isn't in their top 1000).
   favArtist: string | null; deepCut: (ListeningSong & { listeners: number | null }) | null;
+  // For the summary: top artists by plays, with photos where we have them.
+  topArtists: { name: string; image: string | null }[];
 };
 
 // Shift a few horizontal strips sideways, only inside the given bands (the
@@ -704,6 +706,52 @@ export async function yearDeepCut(d: ListeningData): Promise<Blob | null> {
     box(ctx, `YOU: ${plays(s.plays)}`, 64 + w + 16, y + 100, { font: `700 26px ${f.mono}`, fg: accent, border: accent, h: 60, padX: 14 });
   }
   sliceGlitch(ctx, [[t0, tEnd]]);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
+// Last: the whole year on one card (owner, 2 Dec: a summary like the
+// recap's own last card, in our style): the top artist's photo, top five
+// artists and songs, plays and the plays they never counted.
+export async function yearSummary(d: ListeningData): Promise<Blob | null> {
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, "TRANSMISSION ENDS", 150);
+  topBar(ctx, f, d.name, accent, String(d.year));
+  // The picture: top artist's photo, else the top song's cover.
+  const img = (await loadImage(d.topArtists[0]?.image)) ?? (await loadImage(d.topSongs[0]?.cover));
+  const ps = 600, px = (W - ps) / 2, py = 380;
+  ctx.fillStyle = hexA(accent, 0.75); ctx.fillRect(px + 24, py + 24, ps, ps);
+  if (img) ctx.drawImage(duotone(img, ps, ps, accent, 0.35), px, py);
+  else thumbOr(ctx, f, null, px, py, ps, ps, d.topArtists[0]?.name ?? "SC", accent);
+  ctx.strokeStyle = BONE; ctx.lineWidth = 4; ctx.strokeRect(px, py, ps, ps);
+  // Two columns: top artists, top songs.
+  const colY = py + ps + 110, lx = 64, rx = W / 2 + 10, cw = W / 2 - 84;
+  const column = (x: number, title: string, items: string[]) => {
+    ctx.fillStyle = SMOKE; ctx.font = `700 26px ${f.mono}`; ctx.textAlign = "left";
+    ctx.save(); ctx.letterSpacing = "4px"; ctx.fillText(title, x, colY); ctx.restore();
+    items.slice(0, 5).forEach((t, i) => {
+      const y = colY + 66 + i * 62;
+      ctx.fillStyle = accent; ctx.font = `italic 44px ${f.display}`; ctx.fillText(String(i + 1), x, y);
+      ctx.fillStyle = BONE; ctx.font = `700 34px ${f.mono}`;
+      ctx.fillText(clipText(ctx, t.toUpperCase(), cw - 50), x + 46, y - 2);
+    });
+  };
+  column(lx, "TOP ARTISTS", d.topArtists.map((a) => a.name));
+  column(rx, "TOP SONGS", d.topSongs.map((s) => s.title));
+  // The numbers.
+  const ny = colY + 66 + 5 * 62 + 40;
+  const stat = (x: number, label: string, value: string) => {
+    ctx.fillStyle = SMOKE; ctx.font = `700 26px ${f.mono}`; ctx.textAlign = "left";
+    ctx.save(); ctx.letterSpacing = "4px"; ctx.fillText(label, x, ny); ctx.restore();
+    const size = fitText(ctx, value, (z) => `italic ${z}px ${f.display}`, cw, 110, 60);
+    glitchText(ctx, value, x, ny + 20 + size * 0.85, `italic ${size}px ${f.display}`, BONE, 4);
+  };
+  stat(lx, "PLAYS", n0(d.totalPlays));
+  stat(rx, "NEVER ON STREAMING", n0(d.offGridPlays));
+  ctx.fillStyle = BONE; ctx.font = `italic 46px ${f.display}`; ctx.textAlign = "left";
+  ctx.fillText("THEY WRAPPED IT. WE UNWRAPPED IT//", 64, 1720);
+  linkBox(ctx, f, "UNWRAP YOURS · STATIC-CUTS.COM/YEAR", 1760, accent);
   finish(ctx, accent);
   return toBlob(c);
 }

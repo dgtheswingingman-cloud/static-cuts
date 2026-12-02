@@ -23,7 +23,7 @@ import { readSpotifyHistory, topSongs as historyTop } from "@/lib/spotifyHistory
 import { thumb } from "@/lib/thumb";
 
 type LfTrack = { title: string; artist: string; plays: number; track_id: string | null; status: string | null; cover_url: string | null; local?: boolean };
-type Lf = { ok?: boolean; error?: string; tracks?: LfTrack[]; artists?: { name: string; plays: number }[];
+type Lf = { ok?: boolean; error?: string; tracks?: LfTrack[]; artists?: { name: string; plays: number; artist_id?: string | null }[];
   deep_cut?: (LfTrack & { listeners: number | null }) | null };
 // Never officially out: what people play from local files.
 const OFF_GRID = new Set(["leaked", "snippet", "teased", "rumored", "announced"]);
@@ -130,6 +130,15 @@ function YearInner() {
   }
 
   const src: Lf | null = fromFile ?? (lf?.tracks?.length ? lf : null);
+  // Photos of the top artists, for the summary slide.
+  const [artistPics, setArtistPics] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    const ids = (src?.artists ?? []).slice(0, 5).map((a) => a.artist_id).filter(Boolean) as string[];
+    if (!ids.length) return;
+    supabase.from("artists").select("id, image_url").in("id", ids)
+      .then(({ data }) => setArtistPics(Object.fromEntries((data ?? []).map((a) => [a.id, a.image_url]))));
+  }, [src]);
+
   // Made once per change (not every render), so the slides are drawn once.
   const listening: ListeningData | null = useMemo(() => {
     if (!src?.tracks?.length || !who) return null;
@@ -143,9 +152,10 @@ function YearInner() {
       topSongs: tracks.slice(0, 5).map(song),
       offGrid: off.map(song), offGridPlays: off.reduce((a, t) => a + t.plays, 0),
       favArtist: src.artists?.[0]?.name ?? null,
+      topArtists: (src.artists ?? []).slice(0, 5).map((a) => ({ name: a.name, image: a.artist_id ? artistPics[a.artist_id] ?? null : null })),
       deepCut: dc ? { ...song(dc), listeners: dc.listeners } : null,
     };
-  }, [src, who, uYear, fromFile]);
+  }, [src, who, uYear, fromFile, artistPics]);
   const slides = useSlides(open ? listening : null);
   const noLastfm = !!lf?.error && /link your last\.fm/i.test(lf.error);
   const [pics, setPics] = useState<Record<string, string | null>>({});
@@ -365,7 +375,7 @@ function HistoryUpload({ busy, onFiles }: { busy: string | null; onFiles: (f: Fi
     <div className="yr-upload">
       <p>No Last.fm? Request your data from Spotify (Account → Privacy → Download your data, ideally
         &quot;Extended streaming history&quot;). When the email comes, pick the zip here. It&apos;s read on your
-        device and never uploaded.</p>
+        device and never uploaded. Spotify doesn&apos;t keep local-file plays in it, so only Last.fm shows those.</p>
       <label className="tab">
         Pick Spotify history//
         <input type="file" accept=".zip,.json,application/zip,application/json" multiple hidden
