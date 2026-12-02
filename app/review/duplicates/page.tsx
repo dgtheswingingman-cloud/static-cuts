@@ -128,6 +128,21 @@ export default function DuplicatesPage() {
     removeGroup(g.group_id);
   }
 
+  // Keep every copy, filed as versions of the kept one (a leak and its
+  // release, a demo and the final): one song page shows them together.
+  async function linkVersions(g: Group) {
+    const survivor = keptId(g);
+    const others = g.tracks.map((t) => t.track_id).filter((id) => id !== survivor && isIncluded(g, id));
+    if (others.length === 0) { alert("Tick at least one other copy."); return; }
+    setBusy(g.group_id);
+    const { error: err } = await supabase.rpc("admin_link_as_version", {
+      p_parent: survivor, p_children: others, p_group: g.tracks.map((t) => t.track_id),
+    });
+    setBusy(null);
+    if (err) { alert(err.message); return; }
+    removeGroup(g.group_id);
+  }
+
   async function dismiss(g: Group) {
     setBusy(g.group_id);
     const { error: err } = await supabase.rpc("dismiss_duplicate_group", { p_track_ids: g.tracks.map((t) => t.track_id) });
@@ -226,6 +241,7 @@ export default function DuplicatesPage() {
 
             <div className="mod-row-actions" style={{ marginTop: 8 }}>
               <ModButton kind="approve" busy={busy === g.group_id} onClick={() => merge(g)}>merge</ModButton>
+              <ModButton busy={busy === g.group_id} onClick={() => linkVersions(g)} title="Keep both, filed under the kept song as versions">keep both as versions</ModButton>
               <ModButton kind="dismiss" busy={busy === g.group_id} onClick={() => dismiss(g)}>not duplicates</ModButton>
             </div>
           </div>

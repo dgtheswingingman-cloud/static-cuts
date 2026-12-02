@@ -1,0 +1,58 @@
+/* Quick review (/review/quick): one question at a time, big buttons, phone first. */
+.qr { max-width: 560px; margin: 0 auto; padding: 16px 16px 120px; }
+.qr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.qr-back { font-family: var(--font-mono), monospace; font-size: 0.72rem; color: var(--smoke); text-decoration: none; }
+.qr-modes { display: flex; border: 1.5px solid var(--hair-strong); border-radius: 999px; overflow: hidden; }
+.qr-modes button {
+  background: none; border: 0; color: var(--smoke); padding: 8px 14px; cursor: pointer;
+  font-family: var(--font-mono), monospace; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.qr-modes button[aria-selected="true"] { background: var(--bone); color: var(--void); }
+
+.qr-done, .qr-empty, .qr-error { font-family: var(--font-mono), monospace; font-size: 0.75rem; color: var(--smoke); margin: 8px 0 12px; }
+.qr-error { color: #ff6b6b; }
+.qr-empty { padding: 40px 0; text-align: center; }
+
+.qr-card { background: var(--surface); border: 1.5px solid var(--hair); border-radius: 16px; padding: 20px 18px; }
+.qr-q { font-family: var(--font-mono), monospace; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.qr-title { font-family: var(--font-anton), sans-serif; font-size: 1.9rem; line-height: 1.05; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.qr-title a, .qr-copy-title { color: var(--bone); text-decoration: none; }
+.qr-sub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--smoke); font-size: 0.9rem; }
+.qr-sub a { color: inherit; }
+.qr-tag {
+  font-family: var(--font-mono), monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.04em;
+  border: 1px solid var(--hair-strong); border-radius: 4px; padding: 1px 6px; color: var(--smoke);
+}
+
+.qr-answer { margin: 18px 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.qr-label { font-family: var(--font-mono), monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--smoke); }
+.qr-answer strong { font-size: 1.35rem; color: var(--bone); overflow-wrap: anywhere; }
+.qr-was { font-size: 0.8rem; color: var(--smoke); }
+.qr-evidence {
+  margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--hair-strong);
+  background: color-mix(in srgb, var(--void) 50%, transparent); color: var(--bone); font-size: 0.9rem; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.qr-check { font-size: 0.82rem; color: var(--smoke); margin-top: 6px; }
+.qr-check-agree { color: #7ddc8f; }
+.qr-check-disagree { color: #ff8a7a; }
+
+.qr-copies { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.qr-copies li { border: 1.5px solid var(--hair); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.qr-copies li.qr-kept { border-color: var(--accent); }
+.qr-copy-title { font-weight: 600; overflow-wrap: anywhere; }
+.qr-copy-meta { font-size: 0.8rem; color: var(--smoke); display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+
+.qr-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.qr-buttons button {
+  min-height: 56px; border-radius: 12px; border: 1.5px solid var(--hair-strong); cursor: pointer;
+  font-family: var(--font-mono), monospace; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em;
+  background: none; color: var(--bone);
+}
+.qr-buttons button:disabled { opacity: 0.5; cursor: wait; }
+.qr-buttons .qr-yes { background: #2f8f4e; border-color: #2f8f4e; color: #fff; }
+.qr-buttons .qr-no { background: #a33a3a; border-color: #a33a3a; color: #fff; }
+.qr-buttons .qr-mid { background: var(--bone); border-color: var(--bone); color: var(--void); }
+.qr-buttons .qr-skip { grid-column: 1 / -1; min-height: 44px; color: var(--smoke); }
+.qr-help { font-size: 0.78rem; color: var(--smoke); margin: 12px 0 0; line-height: 1.4; }
+.qr-buttons-4 .qr-skip { grid-column: auto; min-height: 56px; }
