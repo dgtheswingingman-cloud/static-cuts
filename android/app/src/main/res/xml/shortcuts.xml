@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: straight to these pages. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@drawable/sc_search"
+        android:shortcutShortLabel="@string/sc_search" android:shortcutLongLabel="@string/sc_search">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.staticcuts.app"
+            android:targetClass="com.staticcuts.app.MainActivity" android:data="https://static-cuts.com/search" />
+    </shortcut>
+    <shortcut android:shortcutId="listening" android:enabled="true" android:icon="@drawable/sc_play"
+        android:shortcutShortLabel="@string/sc_listening" android:shortcutLongLabel="@string/sc_listening">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.staticcuts.app"
+            android:targetClass="com.staticcuts.app.MainActivity" android:data="https://static-cuts.com/listening" />
+    </shortcut>
+    <shortcut android:shortcutId="local" android:enabled="true" android:icon="@drawable/sc_folder"
+        android:shortcutShortLabel="@string/sc_local" android:shortcutLongLabel="@string/sc_local">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.staticcuts.app"
+            android:targetClass="com.staticcuts.app.MainActivity" android:data="https://static-cuts.com/local" />
+    </shortcut>
+</shortcuts>

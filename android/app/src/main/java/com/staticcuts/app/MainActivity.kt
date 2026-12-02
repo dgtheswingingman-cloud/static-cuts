@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -28,6 +29,9 @@ class MainActivity : Activity() {
     private var filePick: ValueCallback<Array<Uri>>? = null
     private var folderPick: Pair<String, String>? = null // which, answer id
     private val main = Handler(Looper.getMainLooper())
+    // The page to go back to after "No signal".
+    private var lastUrl = "https://static-cuts.com/"
+    private val pullJs by lazy { try { assets.open("pull.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +64,20 @@ class MainActivity : Activity() {
                 if (host == "static-cuts.com" || host.endsWith(".static-cuts.com") || host.endsWith(".supabase.co")) return false
                 if (host in LOGIN_HOSTS) return false
                 return try { startActivity(Intent(Intent.ACTION_VIEW, url)); true } catch (_: Exception) { false }
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url.startsWith("https://static-cuts.com")) {
+                    lastUrl = url
+                    view.evaluateJavascript(pullJs, null)
+                }
+            }
+
+            // No internet: a "No signal" screen instead of Android's error page.
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!request.isForMainFrame) return
+                request.url?.toString()?.takeIf { it.startsWith("https://static-cuts.com") }?.let { lastUrl = it }
+                view.loadUrl("file:///android_asset/offline.html")
             }
 
             // Local Cuts reads songs from your chosen folder through the app:
@@ -117,6 +135,9 @@ class MainActivity : Activity() {
         val js = "(function(){var d=$detail;d.value=${valueJson ?: "null"};window.dispatchEvent(new CustomEvent('staticcuts-app-result',{detail:d}));})()"
         main.post { web.evaluateJavascript(js, null) }
     }
+
+    // "Try again" on the No signal screen.
+    fun retry() = main.post { web.loadUrl(lastUrl) }
 
     fun pickFolder(which: String, id: String) {
         folderPick = which to id
