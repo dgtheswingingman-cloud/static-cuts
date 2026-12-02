@@ -61,7 +61,7 @@ function YearInner() {
   const open = !!season && (season.open || params.get("preview") === "1");
   const uYear = season?.year ?? now;
 
-  // Your listening, from Last.fm (the last 12 months). Kept on this device
+  // Your listening, from Last.fm (this calendar year). Kept on this device
   // for a day, so it's quick to come back to and doesn't use up Last.fm calls.
   useEffect(() => {
     if (!user || !open) return;
@@ -70,7 +70,10 @@ function YearInner() {
       const c = JSON.parse(localStorage.getItem(key) ?? "null");
       if (c && Date.now() - c.at < 24 * 3600 * 1000 && c.data?.tracks) { setLf(c.data); return; }
     } catch { /* no saved copy */ }
-    supabase.functions.invoke("lastfm-me", { body: { period: "12month", limit: 1000, deep_cut: true } })
+    // Exactly this year (1 Jan to now, or to 31 Dec once it's January).
+    const from = Math.floor(Date.UTC(uYear, 0, 1) / 1000);
+    const to = Math.min(Math.floor(Date.now() / 1000), Math.floor(Date.UTC(uYear + 1, 0, 1) / 1000));
+    supabase.functions.invoke("lastfm-me", { body: { period: "12month", limit: 1000, deep_cut: true, from, to } })
       .then(async ({ data, error }) => {
         if (data) {
           setLf(data as Lf);
@@ -200,7 +203,7 @@ function YearInner() {
       </div>
       <p className="yr-lead">
         Spotify&apos;s recap can&apos;t see your local files, so your leaks never count. We count them, from your
-        Last.fm plays over the last 12 months.
+        Last.fm plays this year.
       </p>
 
       {playing && listening && <Wrapped data={listening} slides={slides} onClose={() => setPlaying(false)} />}

@@ -10,7 +10,8 @@
 // 1000 songs (default 100)} with the user's sign-in token. Each song comes
 // back with its status, cover and whether it's on Spotify, for Your Year;
 // deep_cut: true also finds your favourite artist's least-listened song you
-// played (one more Last.fm call).
+// played (one more Last.fm call); from/to (unix seconds) reads exactly those
+// dates instead of a period.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -58,14 +59,55 @@ Deno.serve(async (req) => {
   if (!username) return json({ error: "Link your Last.fm username in Settings first." }, 400);
 
   try {
-    const tracksBody = await lastfm({ method: "user.gettoptracks", user: username, period, limit: String(limit) }, key);
-    const artistsBody = await lastfm({ method: "user.gettopartists", user: username, period, limit: "50" }, key);
-    const rawTracks = ((tracksBody?.toptracks?.track ?? []) as any[]).map((t) => ({
-      title: String(t?.name ?? ""), artist: String(t?.artist?.name ?? ""), plays: parseInt(t?.playcount ?? "0", 10),
-    }));
-    const rawArtists = ((artistsBody?.topartists?.artist ?? []) as any[]).map((a) => ({
-      name: String(a?.name ?? ""), plays: parseInt(a?.playcount ?? "0", 10),
-    }));
+    // A date range (Your Year: 1 Jan to now) reads Last.fm's chart for exactly
+    // those dates. Its "12month" top list can lag far behind (2 Dec: it had
+    // 995 plays for a year where the last week alone had 293).
+    const from = parseInt(body?.from ?? "", 10), to = parseInt(body?.to ?? "", 10);
+    const ranged = Number.isFinite(from) && Number.isFinite(to) && to > from;
+    // Last.fm's charts only cover finished weeks, so the plays since the last
+    // chart week are added from the scrobble list itself (up to 2,000).
+    let chartTo = to;
+    let recent: { title: string; artist: string }[] = [];
+    if (ranged) {
+      const list = await lastfm({ method: "user.getweeklychartlist", user: username }, key);
+      const ends = ((list?.weeklychartlist?.chart ?? []) as any[]).map((c) => parseInt(c?.to ?? "0", 10)).filter((x) => x > from && x <= to);
+      chartTo = ends.length ? Math.max(...ends) : from;
+      for (let page = 1; page <= 10 && chartTo < to; page++) {
+        const r = await lastfm({ method: "user.getrecenttracks", user: username, from: String(chartTo), to: String(to), limit: "200", page: String(page) }, key);
+        const items = ((r?.recenttracks?.track ?? []) as any[]).filter((t) => !t?.["@attr"]?.nowplaying);
+        recent.push(...items.map((t) => ({ title: String(t?.name ?? ""), artist: String(t?.artist?.["#text"] ?? t?.artist?.name ?? "") })));
+        if (page >= parseInt(r?.recenttracks?.["@attr"]?.totalPages ?? "1", 10)) break;
+      }
+    }
+    const tracksBody = ranged
+      ? (chartTo > from ? await lastfm({ method: "user.getweeklytrackchart", user: username, from: String(from), to: String(chartTo) }, key) : null)
+      : await lastfm({ method: "user.gettoptracks", user: username, period, limit: String(limit) }, key);
+    const artistsBody = ranged
+      ? (chartTo > from ? await lastfm({ method: "user.getweeklyartistchart", user: username, from: String(from), to: String(chartTo) }, key) : null)
+      : await lastfm({ method: "user.gettopartists", user: username, period, limit: "50" }, key);
+    const songMap = new Map<string, { title: string; artist: string; plays: number }>();
+    const addSong = (title: string, artist: string, plays: number) => {
+      if (!title) return;
+      const k = `${artist.toLowerCase()}\u0000${title.toLowerCase()}`;
+      const x = songMap.get(k) ?? { title, artist, plays: 0 };
+      x.plays += plays; songMap.set(k, x);
+    };
+    for (const t of ((ranged ? tracksBody?.weeklytrackchart?.track : tracksBody?.toptracks?.track) ?? []) as any[]) {
+      addSong(String(t?.name ?? ""), String(t?.artist?.name ?? t?.artist?.["#text"] ?? ""), parseInt(t?.playcount ?? "0", 10));
+    }
+    recent.forEach((t) => addSong(t.title, t.artist, 1));
+    const rawTracks = [...songMap.values()].sort((a, b) => b.plays - a.plays).slice(0, limit);
+    const artistMap = new Map<string, { name: string; plays: number }>();
+    const addArtist = (name: string, plays: number) => {
+      if (!name) return;
+      const k = name.toLowerCase(); const x = artistMap.get(k) ?? { name, plays: 0 };
+      x.plays += plays; artistMap.set(k, x);
+    };
+    for (const a of ((ranged ? artistsBody?.weeklyartistchart?.artist : artistsBody?.topartists?.artist) ?? []) as any[]) {
+      addArtist(String(a?.name ?? ""), parseInt(a?.playcount ?? "0", 10));
+    }
+    recent.forEach((t) => addArtist(t.artist, 1));
+    const rawArtists = [...artistMap.values()].sort((a, b) => b.plays - a.plays).slice(0, 50);
     const { data: matched, error: mErr } = await me.rpc("rpc_match_my_songs", {
       p_items: rawTracks.map((t) => ({ artist: t.artist, title: t.title })), p_artist_id: null,
     });
