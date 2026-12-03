@@ -1217,7 +1217,9 @@ export default function LocalCutsPage() {
               <div className="lc-run-head"><b>{runFull.current ? "Working through your songs" : "Doing new and changed songs"}</b><span>{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</span></div>
               <div className="lc-bar"><span style={{ width: `${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%` }} /></div>
               {/* 3 Dec: Android pauses the page when you leave the app, so it can't promise to work in the background yet. */}
-              <p>{onPhone ? "Keep the app open while it works (the screen stays on by itself). If you leave the app it pauses, and carries on where it left off when you come back." : "If it gets stopped, it picks up where it left off next time the app is open."}</p>
+              <p>{!onPhone ? "If it gets stopped, it picks up where it left off next time the app is open."
+                : phoneWork.background() ? "You can leave the app or lock your phone: it keeps going, with its progress in your notifications."
+                : "Keep the app open while it works (the screen stays on by itself). If you leave the app it pauses, and carries on where it left off when you come back. Update the app to let it keep going in the background."}</p>
             </div>
           ) : (
             <>
