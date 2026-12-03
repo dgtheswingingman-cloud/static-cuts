@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
   }
 
   const results: Record<string, unknown>[] = [];
-  let listHits = 0, listMisses = 0, searches = 0;
+  let listHits = 0, listMisses = 0, searches = 0, artistsLearnt = 0;
   let stopped: string | null = null;
   let slowed = false;
   let saved = 0;
@@ -190,6 +190,12 @@ Deno.serve(async (req) => {
          (r.featured_artists ?? []).some((a: any) => key(a.name) === key(t.artist))));
       if (!hit) { results.push({ track_id: t.track_id }); return; }
       id = hit.id;
+      // The artist's own song: remember their Genius ID, so their other
+      // songs are found in their song list instead of searched for.
+      if (!artistId && hit.primary_artist?.id && key(hit.primary_artist.name) === key(t.artist)) {
+        const { data: learnt } = await db.rpc("sc_genius_learn_artist", { p_secret: secret, p_track: t.track_id, p_gid: hit.primary_artist.id });
+        if (learnt) artistsLearnt++;
+      }
     }
     const song = (await genius(`/songs/${id}?text_format=plain`, token))?.song;
     await pause();
@@ -237,5 +243,5 @@ Deno.serve(async (req) => {
     const { data: np } = await db.rpc("sc_genius_slowed", { p_secret: secret });
     pacedDown = (np as string) ?? null;
   }
-  return json({ ok: true, pace: paceKey, checked: (todo ?? []).length - queue.length, matched: saved, from_lists: listHits, not_on_genius: listMisses, searches, stopped, paced_down: pacedDown });
+  return json({ ok: true, pace: paceKey, checked: (todo ?? []).length - queue.length, matched: saved, from_lists: listHits, not_on_genius: listMisses, searches, artists_learnt: artistsLearnt, stopped, paced_down: pacedDown });
 });
