@@ -36,7 +36,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        web = WebView(this)
+        web = KeepAliveWebView(this)
         setContentView(web)
         with(web.settings) {
             javaScriptEnabled = true
@@ -148,6 +148,9 @@ class MainActivity : Activity() {
     }
 
     // The screen stays on while Local Cuts works through a folder.
+    // A Local Cuts job ended (maybe while the app was in the background).
+    fun workEnded() = main.post { (web as? KeepAliveWebView)?.jobEnded() }
+
     fun keepAwake(on: Boolean) = main.post {
         if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

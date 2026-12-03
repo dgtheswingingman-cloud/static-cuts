@@ -134,6 +134,10 @@ class Bridge(private val activity: MainActivity) {
         activity.keepAwake(true)
     }
 
+    // The page asks: does this app keep Local Cuts going in the background?
+    @JavascriptInterface
+    fun workInBackground(): Boolean = true
+
     @JavascriptInterface
     fun workProgress(title: String, done: Int, total: Int) = WorkService.progress(activity.applicationContext, title.take(80), done, total)
 
@@ -141,6 +145,7 @@ class Bridge(private val activity: MainActivity) {
     fun workStop() {
         WorkService.stop(activity.applicationContext)
         activity.keepAwake(false)
+        activity.workEnded()
     }
 
     @JavascriptInterface
