@@ -58,6 +58,11 @@ function overlap(a: string, b: string) {
 // Words that make a different recording, not the same song.
 const DIFFERENT = /\b(remix|rmx|live|acoustic|instrumental|a ?cappella|sped ?up|slowed|reverb|cover|translation|traducci|übersetzung|tradu)/i;
 
+// "Song" by Main feat. A, B: the checker needs the featured artists too (3 Dec:
+// Claude saw only the page address, which names the main artist, and marked
+// right matches wrong when our artist was the featured one).
+const who = (h: Hit) => `${h.artist}${h.featured.length ? ` feat. ${h.featured.join(", ")}` : ""}`;
+
 class Stop extends Error {}
 let seenRaw = 0, seenByArtist = 0; // Genius results seen for the current song (for the note)
 
@@ -151,7 +156,7 @@ function readAnswers(output: string, payload: { items: { track_id: string; title
     if (!h) { out.push({ track_id: it.track_id, outcome: "nix-none", note: "NIX: none of the results" }); return; }
     // Safety: still by the artist (it was offered) and shares most words.
     if (overlap(it.title, h.title) < 0.5) { out.push({ track_id: it.track_id, outcome: "nix-none", note: `NIX picked "${h.title}" but the titles don't match` }); return; }
-    out.push({ track_id: it.track_id, outcome: "nix", genius_song_id: h.id, url: h.url, note: `NIX: "${h.title}" by ${h.artist}` });
+    out.push({ track_id: it.track_id, outcome: "nix", genius_song_id: h.id, url: h.url, note: `NIX: "${h.title}" by ${who(h)}` });
   });
   return out;
 }
@@ -195,7 +200,7 @@ Deno.serve(async (req) => {
     // Sword)") goes to NIX instead.
     const same = c.filter((h) => tagless(h.title) && tagless(h.title) === tagless(s.title));
     if (same.length === 1) {
-      direct.push({ track_id: s.track_id, outcome: "auto", genius_song_id: same[0].id, url: same[0].url, note: `Same title once tags are removed: "${same[0].title}"` });
+      direct.push({ track_id: s.track_id, outcome: "auto", genius_song_id: same[0].id, url: same[0].url, note: `Same title once tags are removed: "${same[0].title}" by ${who(same[0])}` });
       continue;
     }
     forNix.push({ s, c });
