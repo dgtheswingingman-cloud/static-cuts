@@ -47,6 +47,9 @@ class MainActivity : Activity() {
             userAgentString = "$userAgentString StaticCutsApp/" + (if (BuildConfig.STORE == "play") "Android-Play/" else "Android/") + BuildConfig.VERSION_NAME
         }
         web.addJavascriptInterface(Bridge(this), "StaticCutsApp")
+        // The page keeps running at full speed when the app isn't on screen,
+        // so Local Cuts carries on (with WorkService keeping the phone awake).
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.webViewClient = object : WebViewClient() {
             // Static-Cuts pages, and Spotify's log-in pages, stay in the app (so
             // "Log in with Spotify" signs you in here, not in your browser).
@@ -138,6 +141,12 @@ class MainActivity : Activity() {
         // The value is already JSON; spliced in so it arrives as a value, not a string.
         val js = "(function(){var d=$detail;d.value=${valueJson ?: "null"};window.dispatchEvent(new CustomEvent('staticcuts-app-result',{detail:d}));})()"
         main.post { web.evaluateJavascript(js, null) }
+    }
+
+    // The screen stays on while Local Cuts works through a folder.
+    fun keepAwake(on: Boolean) = main.post {
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     // "Try again" on the No signal screen.
