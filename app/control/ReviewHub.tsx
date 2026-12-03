@@ -81,9 +81,21 @@ type Counts = {
   reported_comments: number; sheet_requests: number; tracker_disagreements?: number; takedowns: number | null;
   album_fixes?: number; announcements?: number; wrong_links?: number; covers?: number;
   duplicates?: number; deezer_check?: number; cleanup?: number; // counted every 15 minutes
+  imports_settled?: number; // NIX and Claude agree (applied overnight)
 };
 
 const rank = (n: number | null | undefined) => (typeof n === "number" ? (n > 0 ? 0 : 2) : 1);
+
+// A group of lists: ones with something waiting first, then ones without a
+// count, then the clear ones.
+type CardInfo = { href: string; title: string; blurb: string; n?: number | null };
+function Cards({ list }: { list: CardInfo[] }) {
+  return (
+    <div className="mod-grid">
+      {[...list].sort((a, b) => rank(a.n) - rank(b.n)).map((c) => <JobCard key={c.href} {...c} />)}
+    </div>
+  );
+}
 
 // One moderation job as a card: what it is, and how many are waiting.
 function JobCard({ href, title, blurb, n }: { href: string; title: string; blurb: string; n?: number | null }) {
@@ -107,7 +119,6 @@ export default function ReviewHub({ mode = "hub" }: { mode?: "hub" | "suggestion
   const canModerate = useIsModerator();
   const router = useRouter();
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [alerts, setAlerts] = useState<number | null>(null);
   const [submissions, setSubmissions] = useState<Submission[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [artistNames, setArtistNames] = useState<Record<string, string>>({});
@@ -125,10 +136,6 @@ export default function ReviewHub({ mode = "hub" }: { mode?: "hub" | "suggestion
     });
   }
 
-  useEffect(() => {
-    if (!isAdmin || mode !== "hub") return;
-    supabase.rpc("rpc_unread_notifications", { p_admin: true }).then(({ data }) => setAlerts(typeof data === "number" ? data : 0));
-  }, [isAdmin, mode]);
 
   const [nixOpen, setNixOpen] = useState<number | null>(null);
   useEffect(() => {
@@ -607,48 +614,70 @@ export default function ReviewHub({ mode = "hub" }: { mode?: "hub" | "suggestion
     <div>
       <div className="cr-work">
       <section className="cr-box">
-      <div className="section-label" style={{ marginTop: 0 }}>Lists to work through</div>
-      <div className="mod-grid">
-        {[
-          { href: "/help", title: "Help Wanted", blurb: "Songs and artists missing something (links, dates, albums, status, covers, songs): fill them in on the spot." },
-          { href: "/review/suggestions", title: "Suggestions", n: counts ? counts.suggestions + counts.finds : undefined, blurb: "What people suggest (new songs, edits, wrong links) and finds from ChatGPT routines." },
-          { href: "/review/imports", title: "Imported songs", n: counts?.imported_songs, blurb: "Songs found by Genius, Last.fm and sheets, waiting for a yes or no." },
-          { href: "/review/tracker", title: "Tracker disagrees", n: counts?.tracker_disagreements, blurb: "A community tracker gives a different status from ours: pick one." },
-          { href: "/review/versions", title: "Sub-versions", n: counts?.sub_versions, blurb: "Songs that look like a version of another song." },
-          { href: "/review/guests", title: "Guest artists", n: counts?.guest_artists, blurb: "Featured artists Spotify couldn't confirm: add, match or skip." },
-          { href: "/review/comments", title: "Reported comments", n: counts?.reported_comments, blurb: "Comments people have reported: keep or remove." },
-          ...(isAdmin ? [{ href: "/review/deezer", title: "Deezer check", n: counts?.deezer_check, blurb: "Artists whose Deezer profile may be a different artist with the same name." }] : []),
-          ...(isAdmin ? [{ href: "/review/titles", title: "Archive checks", blurb: "Cut-off and garbled titles, and dates in the wrong place: found across the whole archive." }] : []),
-          ...(isAdmin ? [{ href: "/review/eras", title: "Tracker eras", blurb: "Era names from trackers sitting on released songs as their album: keep the real ones, clear the rest." }] : []),
-          ...(isAdmin ? [{ href: "/review/takedowns", title: "Takedowns", n: counts?.takedowns ?? undefined, blurb: "Requests from rights holders to remove a song." }] : []),
-          { href: "/review/links", title: "Found links", blurb: "Possible listen links the search jobs found for songs, sorted by NIX and Claude into right link, wrong version or song, and unsure. Use or remove." },
-          { href: "/review/quick", title: "Quick review", blurb: "One question at a time with big yes/no buttons, made for your phone: facts NIX found in song notes, and possible duplicates." },
-          { href: "/review/nix", title: "NIX suggestions", n: nixOpen ?? undefined, blurb: "What NIX found reading the archive on the owner's PC: facts from song notes, eras, versions linked wrongly, messy titles. Accept or dismiss." },
-          { href: "/review/duplicates", title: "Duplicates", n: counts?.duplicates, blurb: "The same song entered twice: merge, keep both as versions (a leak and its release), or mark as different." },
-          { href: "/review/cleanup", title: "Clean-up", n: counts?.cleanup, blurb: "Entries that aren't songs (interviews, full-album uploads, tracklists), empty placeholders" + (counts?.wrong_links ? `, and ${counts.wrong_links} Spotify link${counts.wrong_links === 1 ? "" : "s"} that may be the wrong song.` : ".") },
-          { href: "/review/albums", title: "Albums", n: counts?.album_fixes, blurb: "Suggested album fixes (details, combine or separate editions, tracklist links), and undo." },
-          { href: "/review/launch", title: "Launch clean-up", blurb: "The launch artists and what's still missing on their songs: unconfirmed, covers, dates, albums." },
-          { href: "/review/covers", title: "Covers", n: counts?.covers, blurb: "Cover art suggested for songs with none (mostly leaks), with where it was found." },
-          { href: "/review/announcements", title: "Shows & merch", n: counts?.announcements, blurb: "Shows, tours and merch drops reported for artist pages: approve or dismiss." },
-        ]
-          // Lists with something waiting first, then ones without a count, then the clear ones.
-          .sort((a, b) => rank(a.n) - rank(b.n))
-          .map((c) => <JobCard key={c.href} {...c} />)}
-      </div>
+      <div className="section-label" style={{ marginTop: 0 }}>From people</div>
+      <Cards list={[
+        { href: "/review/suggestions", title: "Suggestions", n: counts ? counts.suggestions + counts.finds : undefined, blurb: "What people suggest (new songs, edits, wrong links) and finds from ChatGPT routines." },
+        { href: "/review/tracker", title: "Tracker disagrees", n: counts?.tracker_disagreements, blurb: "A community tracker gives a different status from ours: pick one." },
+        { href: "/review/comments", title: "Reported comments", n: counts?.reported_comments, blurb: "Comments people have reported: keep or remove." },
+        ...(isAdmin ? [{ href: "/review/takedowns", title: "Takedowns", n: counts?.takedowns ?? undefined, blurb: "Requests from rights holders to remove a song." }] : []),
+        { href: "/review/announcements", title: "Shows & merch", n: counts?.announcements, blurb: "Shows, tours and merch drops reported for artist pages: approve or dismiss." },
+        { href: "/admin/sheets", title: "Sent-in spreadsheets", n: counts?.sheet_requests, blurb: "Community trackers people have sent in to import." },
+      ]} />
+      </section>
+
+      <section className="cr-box">
+      <div className="section-label">Found automatically</div>
+      <Cards list={[
+        { href: "/review/imports", title: "Suggested songs", n: counts?.imported_songs,
+          blurb: "Songs found by Genius, Last.fm, trackers and phone plays, waiting for a yes or no."
+            + (counts?.imports_settled ? ` NIX and Claude agree on ${counts.imports_settled.toLocaleString("en-GB")}: those are added or dismissed overnight.` : "") },
+        { href: "/review/duplicates", title: "Duplicates", n: counts?.duplicates, blurb: "The same song entered twice: merge, keep both as versions (a leak and its release), or mark as different. NIX and Claude's view is on each." },
+        { href: "/review/guests", title: "Guest artists", n: counts?.guest_artists, blurb: "Featured artists Spotify couldn't confirm: add, match or skip." },
+        { href: "/review/cleanup", title: "Clean-up", n: counts?.cleanup, blurb: "Entries that aren't songs (interviews, full-album uploads, tracklists), empty placeholders" + (counts?.wrong_links ? `, and ${counts.wrong_links} Spotify link${counts.wrong_links === 1 ? "" : "s"} that may be the wrong song.` : ".") },
+        ...(isAdmin ? [{ href: "/review/deezer", title: "Deezer check", n: counts?.deezer_check, blurb: "Artists whose Deezer profile may be a different artist with the same name." }] : []),
+        { href: "/review/covers", title: "Covers", n: counts?.covers, blurb: "Cover art suggested for songs with none (mostly leaks), with where it was found." },
+        { href: "/review/albums", title: "Albums", n: counts?.album_fixes, blurb: "Suggested album fixes (details, combine or separate editions, tracklist links), and undo." },
+        { href: "/review/versions", title: "Sub-versions", n: counts?.sub_versions, blurb: "Songs that look like a version of another song." },
+      ]} />
+      </section>
+
+      <section className="cr-box">
+      <div className="section-label">NIX &amp; Claude</div>
+      <p className="cr-note">What NIX (on the owner&apos;s PC) found and Claude checked. Start with Quick review on your phone.</p>
+      <Cards list={[
+        { href: "/review/quick", title: "Quick review", blurb: "One question at a time with big yes/no buttons: facts NIX found in song notes, and possible duplicates." },
+        { href: "/review/nix", title: "NIX suggestions", n: nixOpen ?? undefined, blurb: "Facts from song notes, eras, versions linked wrongly, messy titles: accept or dismiss." },
+        { href: "/review/links", title: "Found links", blurb: "Possible listen links, sorted into right link, wrong version or song, and unsure: use or remove." },
+      ]} />
+      </section>
+
+      <section className="cr-box">
+      <div className="section-label">Fill the gaps</div>
+      <Cards list={[
+        { href: "/help", title: "Help Wanted", blurb: "Songs and artists missing something (links, dates, albums, status, covers, songs): fill them in on the spot." },
+      ]} />
+      {isAdmin && (
+        <details className="cr-done">
+          <summary>One-off clean-ups (mostly done)</summary>
+          <Cards list={[
+            { href: "/review/titles", title: "Archive checks", blurb: "Cut-off and garbled titles, and dates in the wrong place: found across the whole archive." },
+            { href: "/review/eras", title: "Tracker eras", blurb: "Era names from trackers sitting on released songs as their album: keep the real ones, clear the rest." },
+            { href: "/review/launch", title: "Launch clean-up", blurb: "The launch artists and what's still missing on their songs: unconfirmed, covers, dates, albums." },
+          ]} />
+        </details>
+      )}
       </section>
 
       <section className="cr-box">
       <div className="section-label">Tools</div>
       <div className="mod-grid cr-tools">
-        <JobCard href="/admin/sheets" title="Spreadsheets" n={counts?.sheet_requests ? counts.sheet_requests : undefined}
-          blurb="Import a community tracker, re-check one, or handle ones people have sent in." />
+        <JobCard href="/admin/sheets" title="Spreadsheets" blurb="Import a community tracker or re-check one." />
         {isAdmin && <JobCard href="/admin/tracklist" title="Paste a tracklist" blurb="Add a whole album's songs at once." />}
         {isAdmin && <JobCard href="/admin/queue" title="Artist queue" blurb="Which artists get checked for new music next." />}
         {isAdmin && <JobCard href="/review/social" title="Posts & picks" blurb="The month's calendar: pick song of the day and album of the week, and get the posts for Instagram, TikTok and X." />}
         <JobCard href="/review/trusted" title="Trusted contributors"
           blurb="People whose suggestions go live straight away." />
         {isAdmin && <JobCard href="/admin/batches" title="Undo history" blurb="Every bulk change, and undo for each." />}
-        {isAdmin && <JobCard href="/notifications" title="Alerts" n={alerts ?? undefined} blurb="Jobs that failed, timers that stopped, and other things the site flagged." />}
         {isAdmin && (
           <button type="button" className="mod-card" onClick={startVisitorPreview}>
             <span className="mod-card-top"><span className="mod-card-title">Preview as a new visitor</span></span>

@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "../../AuthProvider";
 import { useIsModerator } from "../../useIsAdmin";
 import NoAccess, { UndoHistoryLink } from "../../components/NoAccess";
+import { NixNote, useNixNotes } from "../../nix/NixNote";
 import { ModPage, ModToolbar, ModTabs, ModRow, ModButton, ModTag, ModBulkBar, ModNotice, ModLoading, ModEmpty, ModSection, ModStats } from "../../components/Mod";
 
 type Suggestion = {
@@ -235,6 +236,9 @@ export default function ImportReviewPage() {
     load();
   }
 
+  // NIX's verdict (and Claude's check) on the suggestions on screen.
+  const nix = useNixNotes("imports", view === "waiting" ? shown.slice(0, Math.min(limit, 500)).map((s) => s.id) : []);
+
   if (!isRealAdmin) return <NoAccess loading={authLoading} who="moderators" />;
   const selectedHere = shown.filter((s) => selected.has(s.id)).map((s) => s.id);
   // Dismissed because they're already on the site: restoring them would only
@@ -386,7 +390,7 @@ export default function ImportReviewPage() {
               </> : !s.extra?.already_on_page ? (
                 <ModButton busy={busy} onClick={() => run("restore", [s.id])}>restore</ModButton>
               ) : undefined}
-            />
+            >{view === "waiting" && <NixNote n={nix[s.id]} />}</ModRow>
           ))}
         </div>
       ))}

@@ -2,9 +2,9 @@
 import "../styles/control.css";
 
 // The Control room: one place for running the site, shaped by who you are.
-//   Work         (moderators, admins, owner) how complete the main artists'
-//                pages are, every list waiting for a decision
-//                and the tools (spreadsheets, tracklists, artist queue, undo)
+//   Work         (moderators, admins, owner) every list waiting for a decision,
+//                grouped: from people, found automatically, NIX & Claude,
+//                gaps to fill; then the tools (spreadsheets, tracklists, queue, undo)
 //   Site health  (admins, owner) the workings: outside services, links, imports,
 //                what connected apps (ChatGPT) have been doing
 //   NIX          (admins, owner) the archivist: every automatic job, its AI
@@ -77,6 +77,9 @@ function ControlInner() {
       {tab === "todo" && <ReviewHub />}
       {tab === "health" && (
         <>
+          <div className="mod-grid cr-owner-cards">
+            <Card href="/notifications" title="Alerts" blurb="Jobs that failed, timers that stopped, data checks and other things the site flagged." />
+          </div>
           <section className="cr-box cr-live"><LivePanel /></section>
           <HealthPanel part="health" />
           <ConnectorActivity />

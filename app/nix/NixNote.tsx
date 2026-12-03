@@ -35,6 +35,9 @@ const SAYS: Record<string, [string, "good" | "warn" | "plain"]> = {
   not_song: ["not a song", "good"], placeholder: ["placeholder", "good"], real_song: ["real song, keep", "warn"],
   mixup: ["mix-up: someone else", "good"], fine: ["bio is fine", "warn"],
   mixed: ["mixed: two acts", "plain"],
+  // Suggested songs
+  add: ["add it", "good"], version: ["a version of a song there", "good"],
+  already_there: ["already on the page", "warn"], wrong_artist: ["not this artist's song", "warn"],
   unsure: ["unsure", "plain"],
 };
 const DEEZER: Record<string, [string, "good" | "warn" | "plain"]> = {
