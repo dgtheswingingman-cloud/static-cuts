@@ -109,6 +109,10 @@ class MainActivity : Activity() {
         PlayQueue.flush(this)
         SyncJob.schedule(this)
         Push.sync(this)
+        // Songs fixed before the app pointed them out to Android (see
+        // LocalFolders.scan): once, in the background.
+        val appCtx = applicationContext
+        thread(isDaemon = true) { try { LocalFolders.scanAllOnce(appCtx) } catch (_: Exception) {} }
         // The Play Store updates its own version.
         if (savedInstanceState == null && BuildConfig.STORE == "direct") Updater.check(this)
     }
