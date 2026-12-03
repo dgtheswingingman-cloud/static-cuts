@@ -851,6 +851,7 @@ export default function LocalCutsPage() {
         return;
       }
       again.current = redo;
+      openRun(true);
       setDeskMsg(`Found ${rels.length.toLocaleString("en-GB")} song${rels.length === 1 ? "" : "s"}${redo ? "" : ". Skipping any tidied before"}…`);
       enqueue(rels);
     } catch (e) { setDeskErr(String(e)); setDeskMsg(null); }
@@ -879,6 +880,7 @@ export default function LocalCutsPage() {
       setQueued(queue.current.length);
       if (queue.current.length === 0) {
         // All done: the phone can sleep again, and the next run starts fresh.
+        openRun(false);
         phoneWork.stop();
         runTotal.current = 0;
         runDone.current = 0;
@@ -893,6 +895,27 @@ export default function LocalCutsPage() {
       setTick((t) => t + 1);
     }
   }
+  // A run that hasn't finished is remembered, so if the phone stops the page
+  // part way (screen off, app closed), it carries on by itself next time the
+  // page is open. Songs already done are skipped, so nothing is done twice.
+  const RUN_KEY = "local_run_open";
+  function openRun(on: boolean) {
+    try { if (on) localStorage.setItem(RUN_KEY, "1"); else localStorage.removeItem(RUN_KEY); } catch { /* fine */ }
+  }
+  useEffect(() => {
+    const carryOnIfStopped = () => {
+      let open = false;
+      try { open = localStorage.getItem(RUN_KEY) === "1"; } catch { /* fine */ }
+      if (!open || working.current || queue.current.length > 0 || !desk || !deskReady || !premium || !user) return;
+      if (document.visibilityState !== "visible") return;
+      setDeskMsg("It stopped part way last time; carrying on where it left off…");
+      tidyExisting(false);
+    };
+    carryOnIfStopped();
+    document.addEventListener("visibilitychange", carryOnIfStopped);
+    return () => document.removeEventListener("visibilitychange", carryOnIfStopped);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desk, deskReady, premium, user]);
   // Between batches: how far the whole run has got.
   function carryOn(verb: string, checked: number) {
     setDeskMsg(`${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked: ${summary(verb)}. Carrying on…`);
@@ -1005,6 +1028,7 @@ export default function LocalCutsPage() {
   }
   // The end of a run: one message, one notification, the whole run's tiles.
   function finish() {
+    openRun(false);
     const fixed = runFixed.current, failed = runFailed.current;
     desktop.tidied(fixed, failed);
     const when = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
