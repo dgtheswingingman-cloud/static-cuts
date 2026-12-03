@@ -611,12 +611,11 @@ export default function LocalCutsPage() {
         return { song: s, path: unique(`Kept as it was/${rel.split("/").map((x) => safeName(x)).join("/")}`), tags: null, coverUrl: null, kind: "asis" };
       }
       const t = s.track_id ? site.current.get(s.track_id) : undefined;
-      if (s.formatted) {
-        // Kept exactly as it is, just filed.
-        const artist = t?.artist || firstArtist(s.artist) || "Unknown Artist";
-        const album = s.album || t?.album || t?.parent_album || "Singles";
-        return { song: s, path: place(artist, album, s.title!, s.file), tags: null, coverUrl: null, kind: "kept",
-          code: t?.code && t.code !== s.code ? t.code : null };
+      if (s.formatted && !t) {
+        // Not on the site but well tagged: kept exactly as it is, just filed.
+        const artist = firstArtist(s.artist) || "Unknown Artist";
+        const album = s.album || "Singles";
+        return { song: s, path: place(artist, album, s.title!, s.file), tags: null, coverUrl: null, kind: "kept" };
       }
       if (t) {
         // "Title [Version] (Feat. X)": the version tag is already part of the
@@ -632,7 +631,9 @@ export default function LocalCutsPage() {
         // Songs released under another of their names keep that name.
         const artist = t.credited_as || t.artist;
         return {
-          song: s, path: place(t.artist, album, title, s.file), kind: "tidied", coverUrl: t.display_cover ?? t.cover_url ?? t.parent_cover,
+          // A picture already in the file stays (3 Dec: only the archive's own
+          // art or a stand-in would replace it, and those aren't better).
+          song: s, path: place(t.artist, album, title, s.file), kind: "tidied", coverUrl: s.details?.hasCover ? null : (t.display_cover ?? t.cover_url ?? t.parent_cover),
           tags: { title, artist, album, albumArtist: t.artist, track: t.track_number ? String(t.track_number) : null, year, code: t.code ?? null },
         };
       }
@@ -776,6 +777,21 @@ export default function LocalCutsPage() {
   const runFixed = useRef(0);
   const runFailed = useRef(0);
   const runSkipped = useRef(0);
+  const runSame = useRef(0);    // fixing: already had everything
+  const runMissing = useRef(0); // fixing: not on the site, left as it was
+  // A file that already says exactly what the archive would write (title,
+  // artist, album, year, track, code, a cover and a tidy name) is left alone.
+  function complete(o: Out, rel: string, name: string) {
+    const s = o.song, t = o.tags;
+    if (!t || !s.details?.hasCover || !s.fromTags) return false;
+    const eq = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim() === (b ?? "").trim();
+    const num = (x: string | null | undefined) => (x ?? "").match(/\d+/)?.[0]?.replace(/^0+/, "") ?? "";
+    return eq(s.title, t.title) && eq(s.artist, t.artist) && eq(s.album, t.album)
+      && (!t.year || (s.year ?? "").slice(0, 4) === t.year)
+      && (!t.track || num(s.track) === num(t.track))
+      && (!t.code || s.code === t.code)
+      && rel.split("/").pop() === name;
+  }
   function enqueue(rels: string[]) {
     const fresh = rels.filter((r) => !runSeen.current.has(r) && !fixedRels.current.has(r));
     fresh.forEach((r) => runSeen.current.add(r));
@@ -871,14 +887,15 @@ export default function LocalCutsPage() {
         runFixed.current = 0;
         runFailed.current = 0;
         runSkipped.current = 0;
+        runSame.current = 0;
+        runMissing.current = 0;
       }
       setTick((t) => t + 1);
     }
   }
   // Between batches: how far the whole run has got.
   function carryOn(verb: string, checked: number) {
-    const ok = runSkipped.current;
-    setDeskMsg(`${verb} ${runFixed.current.toLocaleString("en-GB")} so far${ok ? ` (${ok.toLocaleString("en-GB")} were already done)` : ""}; ${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked. Carrying on…`);
+    setDeskMsg(`${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked: ${summary(verb)}. Carrying on…`);
   }
   // The phone's notification follows the batch as it goes.
   useEffect(() => {
@@ -890,7 +907,7 @@ export default function LocalCutsPage() {
   async function tidyBatch() {
     const rels = [...new Set(queue.current.splice(0, 200))];
     setQueued(queue.current.length);
-    const already = again.current ? new Set<string>() : doneSet();
+    const already = again.current ? new Set<string>() : doneSet(replaceMode);
     const files: File[] = [];
     const keys: string[] = [];
     let skipped = 0;
@@ -898,8 +915,7 @@ export default function LocalCutsPage() {
       try {
         const f = await desktop.file(rel);
         const k = `${rel}|${f.size}`;
-        // Tidied before, but still with no cover: do it again so it gets one.
-        if (already.has(k) && (await readDetails(f, null).then((d) => d.hasCover, () => true))) { skipped++; continue; }
+        if (already.has(k)) { skipped++; continue; }
         dropPaths.set(f, `watched/${rel}`);
         files.push(f);
         keys.push(k);
@@ -909,9 +925,11 @@ export default function LocalCutsPage() {
     if (queue.current.length === 0) again.current = false;
     if (files.length === 0) {
       if (queue.current.length > 0) return; // more batches to come
-      if (runFixed.current > 0 || runFailed.current > 0) { finish(); return; }
+      if (runFixed.current + runFailed.current + runSame.current + runMissing.current > 0) { finish(); return; }
       if (skipped > 0) {
-        setDeskMsg(`All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before.${replaceMode ? "" : ` They're in the "Static-Cuts" folder inside your library folder.`}`);
+        setDeskMsg(replaceMode
+          ? `All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? "" : "s"} already had everything.`
+          : `All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before. They're in the "Static-Cuts" folder inside your library folder.`);
         setOfferAgain(true);
       } else {
         setDeskMsg("Those files couldn't be read (moved, deleted or still in use).");
@@ -923,25 +941,31 @@ export default function LocalCutsPage() {
     if (p && replaceMode) {
       // Fixed where they are: each tidied file replaces its original.
       const cache = new Map<string, NewTags["cover"]>();
-      let failed = 0, n = 0, same = 0;
+      let failed = 0, n = 0, fixed = 0;
       const doneKeys: string[] = [];
       step("saving", p.length);
       await pool(p, 2, async (o) => {
         try {
           const rel = (dropPaths.get(o.song.file) ?? "").replace(/^watched\//, "");
-          // Nothing to change for files left as they were.
-          if (!rel || o.kind === "asis") { same++; return; }
-          const now = await inPlace.replace(rel, o.path.split("/").pop() || o.song.file.name, await blobFor(o, cache));
+          if (!rel) return;
+          const name = o.path.split("/").pop() || o.song.file.name;
+          // Not on the site (or kept as it was by choice): left alone, and
+          // looked at again next run in case the archive has it by then.
+          if (!o.tags) { runMissing.current++; return; }
+          // Already has everything the archive would write: left alone.
+          if (complete(o, rel, name)) { runSame.current++; doneKeys.push(`${rel}|${o.song.file.size}`); return; }
+          const now = await inPlace.replace(rel, name, await blobFor(o, cache));
+          fixed++;
           doneKeys.push(`${now.rel}|${now.size}`);
           // Straight away, so the folder watcher doesn't send the fixed file back.
-          markDone([`${now.rel}|${now.size}`]);
+          markDone([`${now.rel}|${now.size}`], true);
           fixedRels.current.add(now.rel);
         } catch { failed++; } finally { setDone(++n); }
       });
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
       try { await inPlace.writeWatch(`Static-Cuts changes/${stamp}.csv`, changesCsv(p)); } catch { /* the songs are fixed either way */ }
-      markDone([...keys, ...doneKeys]);
-      runFixed.current += p.length - failed - same;
+      markDone(doneKeys, true);
+      runFixed.current += fixed;
       runFailed.current += failed;
       runPlan.current.push(...p);
       if (queue.current.length > 0) { carryOn("Fixed", runDone.current + rels.length); return; }
@@ -968,20 +992,30 @@ export default function LocalCutsPage() {
       finish();
     }
   }
+  // What a run did, in one line.
+  function summary(verb: string) {
+    const f = (n: number) => n.toLocaleString("en-GB");
+    const ok = runSame.current + runSkipped.current;
+    return [
+      `${verb.toLowerCase()} ${f(runFixed.current)}`,
+      ok ? `${f(ok)} already had everything` : null,
+      runMissing.current ? `${f(runMissing.current)} not on the site yet (left as they were)` : null,
+      runFailed.current ? `${f(runFailed.current)} couldn't be saved` : null,
+    ].filter(Boolean).join(", ");
+  }
   // The end of a run: one message, one notification, the whole run's tiles.
   function finish() {
-    const fixed = runFixed.current, failed = runFailed.current, skipped = runSkipped.current;
+    const fixed = runFixed.current, failed = runFailed.current;
     desktop.tidied(fixed, failed);
     const when = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    const line = replaceMode
-      ? `${when}: fixed ${fixed.toLocaleString("en-GB")} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be saved, left as they were)` : ""}`
-      : `${when}: tidied ${fixed.toLocaleString("en-GB")} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be written)` : ""}`;
+    const all = summary(replaceMode ? "Fixed" : "Tidied");
+    const line = `${when}: ${all.charAt(0).toUpperCase()}${all.slice(1)}`;
     setDeskLog((l) => [line, ...l].slice(0, 30));
     if (runPlan.current.length) setPlan(runPlan.current);
     setSaved(replaceMode
-      ? `${line}, right where they are. What changed is listed in the "Static-Cuts changes" folder.`
+      ? `${line}. What changed is listed in the "Static-Cuts changes" folder.`
       : `${line}. They're in the "Static-Cuts" folder inside your library folder.`);
-    setDeskMsg(`${line}${skipped ? `; ${skipped.toLocaleString("en-GB")} were already tidied before` : ""}.`);
+    setDeskMsg(`${line}.`);
     setStage("saved");
   }
   useEffect(() => {

@@ -233,14 +233,17 @@ export class LibraryWriter {
 
 // Songs already tidied on this computer, so they aren't done twice
 // ("path|size"). Kept in this window's storage.
+// "Fix them where they are" keeps its own list (3 Dec): songs only copied
+// before were never fixed, so they mustn't count as done when fixing.
 const DONE_KEY = "local_desktop_done";
-export function doneSet(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem(DONE_KEY) ?? "[]") as string[]); } catch { return new Set(); }
+const FIXED_KEY = "local_fixed_done";
+export function doneSet(fixing = false): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(fixing ? FIXED_KEY : DONE_KEY) ?? "[]") as string[]); } catch { return new Set(); }
 }
-export function markDone(keys: string[]) {
+export function markDone(keys: string[], fixing = false) {
   try {
-    const s = doneSet();
+    const s = doneSet(fixing);
     keys.forEach((k) => s.add(k));
-    localStorage.setItem(DONE_KEY, JSON.stringify([...s].slice(-50000)));
+    localStorage.setItem(fixing ? FIXED_KEY : DONE_KEY, JSON.stringify([...s].slice(-50000)));
   } catch { /* fine */ }
 }
