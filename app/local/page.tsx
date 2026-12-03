@@ -730,6 +730,24 @@ export default function LocalCutsPage() {
   // queued in all, and how many batches have finished.
   const runTotal = useRef(0);
   const runDone = useRef(0);
+  // One run, however many batches of 200 (3 Dec: the count said 9,100 for a
+  // 2,984-song folder, and each batch looked like the end): every song counted
+  // once, songs fixed this run (renamed, so the watcher sees them as "new")
+  // not queued again, and the totals for the one message at the end.
+  const runSeen = useRef(new Set<string>());
+  const fixedRels = useRef(new Set<string>());
+  const runPlan = useRef<Out[]>([]);
+  const runFixed = useRef(0);
+  const runFailed = useRef(0);
+  const runSkipped = useRef(0);
+  function enqueue(rels: string[]) {
+    const fresh = rels.filter((r) => !runSeen.current.has(r) && !fixedRels.current.has(r));
+    fresh.forEach((r) => runSeen.current.add(r));
+    queue.current.push(...fresh);
+    runTotal.current = runSeen.current.size;
+    setQueued(queue.current.length);
+    return fresh.length;
+  }
   const [queued, setQueued] = useState(0);
   const [tick, setTick] = useState(0); // bumped after each batch so the next one starts
   const working = useRef(false);
@@ -760,7 +778,7 @@ export default function LocalCutsPage() {
   useEffect(() => {
     if (!desk) return;
     let off: (() => void) | undefined;
-    desktop.onNewFiles((rels) => { queue.current.push(...rels); runTotal.current += rels.length; setQueued(queue.current.length); }).then((f) => { off = f; });
+    desktop.onNewFiles((rels) => { enqueue(rels); }).then((f) => { off = f; });
     return () => off?.();
   }, [desk]);
   async function chooseFolder(which: "watch" | "library") {
@@ -782,9 +800,7 @@ export default function LocalCutsPage() {
       }
       again.current = redo;
       setDeskMsg(`Found ${rels.length.toLocaleString("en-GB")} song${rels.length === 1 ? "" : "s"}${redo ? "" : ". Skipping any tidied before"}…`);
-      queue.current.push(...rels);
-      runTotal.current += rels.length;
-      setQueued(queue.current.length);
+      enqueue(rels);
     } catch (e) { setDeskErr(String(e)); setDeskMsg(null); }
   }
   async function autoTidy() {
@@ -792,9 +808,14 @@ export default function LocalCutsPage() {
     const title = replaceMode ? "Fixing your songs" : "Tidying your songs";
     phoneWork.start(title, runDone.current, runTotal.current);
     try {
-      const before = queue.current.length;
-      await tidyBatch();
-      runDone.current += Math.max(0, before - queue.current.length);
+      // Batch after batch until nothing's waiting (songs that arrive
+      // meanwhile join in), so it's one job with one ending.
+      do {
+        const before = queue.current.length;
+        await tidyBatch();
+        runDone.current += Math.max(0, before - queue.current.length);
+        phoneWork.progress(title, runDone.current, runTotal.current);
+      } while (queue.current.length > 0);
     } catch (e) {
       // Whatever went wrong, the watcher carries on with the next songs.
       setDeskErr(`A batch stopped: ${String((e as Error)?.message ?? e)}. Your originals are fine; those songs are tried again next time they change, or with "Tidy what's already in the folder".`);
@@ -803,15 +824,22 @@ export default function LocalCutsPage() {
       working.current = false;
       setQueued(queue.current.length);
       if (queue.current.length === 0) {
-        // All done: the phone can sleep again.
+        // All done: the phone can sleep again, and the next run starts fresh.
         phoneWork.stop();
         runTotal.current = 0;
         runDone.current = 0;
-      } else {
-        phoneWork.progress(title, runDone.current, runTotal.current);
+        runSeen.current = new Set();
+        runPlan.current = [];
+        runFixed.current = 0;
+        runFailed.current = 0;
+        runSkipped.current = 0;
       }
       setTick((t) => t + 1);
     }
+  }
+  // Between batches: how far the whole run has got.
+  function carryOn(verb: string, checked: number) {
+    setDeskMsg(`${verb} ${runFixed.current.toLocaleString("en-GB")} so far; ${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked. Carrying on…`);
   }
   // The phone's notification follows the batch as it goes.
   useEffect(() => {
@@ -837,8 +865,11 @@ export default function LocalCutsPage() {
         keys.push(k);
       } catch { /* moved, deleted or still locked: picked up again if it changes */ }
     }
+    runSkipped.current += skipped;
     if (queue.current.length === 0) again.current = false;
     if (files.length === 0) {
+      if (queue.current.length > 0) return; // more batches to come
+      if (runFixed.current > 0 || runFailed.current > 0) { finish(); return; }
       if (skipped > 0) {
         setDeskMsg(`All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before.${replaceMode ? "" : ` They're in the "Static-Cuts" folder inside your library folder.`}`);
         setOfferAgain(true);
@@ -864,18 +895,17 @@ export default function LocalCutsPage() {
           doneKeys.push(`${now.rel}|${now.size}`);
           // Straight away, so the folder watcher doesn't send the fixed file back.
           markDone([`${now.rel}|${now.size}`]);
+          fixedRels.current.add(now.rel);
         } catch { failed++; } finally { setDone(++n); }
       });
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
       try { await inPlace.writeWatch(`Static-Cuts changes/${stamp}.csv`, changesCsv(p)); } catch { /* the songs are fixed either way */ }
       markDone([...keys, ...doneKeys]);
-      const fixed = p.length - failed - same;
-      desktop.tidied(fixed, failed);
-      const line = `${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: fixed ${fixed} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be saved, left as they were)` : ""}`;
-      setDeskLog((l) => [line, ...l].slice(0, 30));
-      setSaved(`${line}, right where they are. What changed is listed in the "Static-Cuts changes" folder.`);
-      setDeskMsg(`${line}${skipped ? `; ${skipped.toLocaleString("en-GB")} were already tidied before` : ""}.`);
-      setStage("saved");
+      runFixed.current += p.length - failed - same;
+      runFailed.current += failed;
+      runPlan.current.push(...p);
+      if (queue.current.length > 0) { carryOn("Fixed", runDone.current + rels.length); return; }
+      finish();
       return;
     }
     if (p) {
@@ -891,13 +921,28 @@ export default function LocalCutsPage() {
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
       try { await out.add(`Static-Cuts/Static-Cuts changes/${stamp}.csv`, changesCsv(p)); } catch { /* the songs are saved either way */ }
       markDone(keys);
-      desktop.tidied(p.length - failed, failed);
-      const line = `${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: tidied ${p.length - failed} song${p.length - failed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be written)` : ""}`;
-      setDeskLog((l) => [line, ...l].slice(0, 30));
-      setSaved(`${line}. They're in the "Static-Cuts" folder inside your library folder.`);
-      setDeskMsg(`${line}${skipped ? `; ${skipped.toLocaleString("en-GB")} were already tidied before` : ""}.`);
-      setStage("saved");
+      runFixed.current += p.length - failed;
+      runFailed.current += failed;
+      runPlan.current.push(...p);
+      if (queue.current.length > 0) { carryOn("Tidied", runDone.current + rels.length); return; }
+      finish();
     }
+  }
+  // The end of a run: one message, one notification, the whole run's tiles.
+  function finish() {
+    const fixed = runFixed.current, failed = runFailed.current, skipped = runSkipped.current;
+    desktop.tidied(fixed, failed);
+    const when = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const line = replaceMode
+      ? `${when}: fixed ${fixed.toLocaleString("en-GB")} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be saved, left as they were)` : ""}`
+      : `${when}: tidied ${fixed.toLocaleString("en-GB")} song${fixed === 1 ? "" : "s"}${failed ? ` (${failed} couldn't be written)` : ""}`;
+    setDeskLog((l) => [line, ...l].slice(0, 30));
+    if (runPlan.current.length) setPlan(runPlan.current);
+    setSaved(replaceMode
+      ? `${line}, right where they are. What changed is listed in the "Static-Cuts changes" folder.`
+      : `${line}. They're in the "Static-Cuts" folder inside your library folder.`);
+    setDeskMsg(`${line}${skipped ? `; ${skipped.toLocaleString("en-GB")} were already tidied before` : ""}.`);
+    setStage("saved");
   }
   useEffect(() => {
     if (desk && queued > 0 && !busy && premium && user && deskReady && !working.current) autoTidy();
@@ -1147,7 +1192,7 @@ export default function LocalCutsPage() {
             ? "Every song's written. Finishing the zip: your browser is moving it into place, which can take a few minutes for a big library. Keep this tab open."
             : `${gb(size)} in all. Keep this tab open until it finishes.`}
             {/* Folders are done 200 songs at a time (3 Dec: "why is it saying 200?"). */}
-            {queued > 0 && <> Big folders are done 200 songs at a time: {queued.toLocaleString("en-GB")} more after this batch, carried on automatically.</>}</p>
+            {runTotal.current > total && <> Big folders are done 200 songs at a time: {Math.min(runTotal.current, runDone.current + done).toLocaleString("en-GB")} of {runTotal.current.toLocaleString("en-GB")} checked in all, carried on automatically.</>}</p>
         </section>
       )}
 
@@ -1157,7 +1202,7 @@ export default function LocalCutsPage() {
           {stage === "saved" && saved && (
             <section className={`lc-box lc-saved ${saved.startsWith("Saving stopped") ? "bad" : ""}`}>
               <svg className="lc-folder" viewBox="0 0 64 52" aria-hidden><path d="M3 8a4 4 0 0 1 4-4h16l6 6h28a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" /></svg>
-              <h2 className="lc-saved-big">{saved.startsWith("Saving stopped") ? "Saving stopped" : "Tidy copy saved"}</h2>
+              <h2 className="lc-saved-big">{saved.startsWith("Saving stopped") ? "Saving stopped" : saved.includes("right where they are") ? "Songs fixed" : "Tidy copy saved"}</h2>
               <p>{saved}</p>
             </section>
           )}
