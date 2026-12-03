@@ -16,3 +16,26 @@ img, video, canvas, svg { max-width: 100%; }
   .ls-tools .sr-select { flex: 1 1 auto; min-width: 0; }
   .ls-new { width: 100%; }
 }
+
+/* Phone UI pass (3 Dec, owner: "a few weird looking things"). */
+@media (max-width: 720px) {
+  /* On/off switch groups (This week / This month / ...): every option on
+     screen, sharing the width, instead of the last ones hidden off the edge. */
+  .st-seg { display: flex; width: 100%; overflow: hidden; }
+  .st-seg button { flex: 1 1 0; min-width: 0; padding: 9px 4px; font-size: 0.66rem; letter-spacing: 0.04em; white-space: normal; line-height: 1.25; }
+  /* Big page titles had their glitch shadow touching what came next. */
+  .pg-page .pg-title { margin-bottom: 14px; }
+  /* Section heads: "View all →" stays on one line beside the title. */
+  .sp-head { align-items: center; }
+  .sp-head > h2 { min-width: 0; }
+  .sp-head > a, .sp-head > button { flex: none; white-space: nowrap; }
+  /* Rows you swipe sideways fade at the edge, so it's clear there's more. */
+  .rd-chips, .sr-types, .ap-tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  /* Search filters wrap onto a second line instead of running off the screen. */
+  .sr-filterbar { flex-wrap: wrap; overflow: visible; }
+  .sr-filterbar .sr-select { flex: 1 1 140px; min-width: 0; }
+  /* My Library: the artist filter gets its own full-width line. */
+  .lb-artist-tools { flex-wrap: wrap; }
+  .lb-artist-tools .lb-filter { flex: 1 1 100%; }
+  .lb-artist-tools .sr-select:not(.lb-filter) { flex: 1 1 100%; }
+}
