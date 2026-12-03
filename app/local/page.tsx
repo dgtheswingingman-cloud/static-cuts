@@ -851,6 +851,8 @@ export default function LocalCutsPage() {
         await tidyBatch();
         runDone.current += Math.max(0, before - queue.current.length);
         phoneWork.progress(title, runDone.current, runTotal.current);
+        // Keep the summary line current, including batches with nothing to change.
+        if (queue.current.length > 0) carryOn(replaceMode ? "Fixed" : "Tidied", runDone.current);
       } while (queue.current.length > 0);
     } catch (e) {
       // Whatever went wrong, the watcher carries on with the next songs.
@@ -875,7 +877,8 @@ export default function LocalCutsPage() {
   }
   // Between batches: how far the whole run has got.
   function carryOn(verb: string, checked: number) {
-    setDeskMsg(`${verb} ${runFixed.current.toLocaleString("en-GB")} so far; ${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked. Carrying on…`);
+    const ok = runSkipped.current;
+    setDeskMsg(`${verb} ${runFixed.current.toLocaleString("en-GB")} so far${ok ? ` (${ok.toLocaleString("en-GB")} were already done)` : ""}; ${checked.toLocaleString("en-GB")} of ${runTotal.current.toLocaleString("en-GB")} checked. Carrying on…`);
   }
   // The phone's notification follows the batch as it goes.
   useEffect(() => {
