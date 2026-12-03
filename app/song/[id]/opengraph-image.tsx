@@ -4,6 +4,7 @@
 
 import { ImageResponse } from "next/og";
 import { supabase } from "@/lib/supabase";
+import { ogText } from "@/lib/ogText";
 
 export const alt = "Song on Static-Cuts//";
 export const size = { width: 1200, height: 630 };
@@ -53,13 +54,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     (s.family?.length ?? 0) > 1 ? `${(s.family?.length ?? 1) - 1} other version${(s.family?.length ?? 1) - 1 === 1 ? "" : "s"}` : null,
   ].filter(Boolean) as string[];
 
-  // The share-image renderer fetches a font for symbols it doesn't have, and
-  // that fails (♡ ✦ ˂ ⁺ ♕ ➹ ⋆, emoji...). Stars become *, other decorative
-  // symbols are left out of the picture (the song page still has them).
-  const plain = (x: string) => x
-    .replace(/[\u2605\u2606\u2729-\u2730\u272A-\u2740]/g, "*")
-    .replace(/[\p{So}\p{Sm}\p{Sk}\p{Extended_Pictographic}\uFE0F\u200D]/gu, (c) => (c.charCodeAt(0) < 128 ? c : ""))
-    .replace(/\s{2,}/g, " ").trim();
+  // Only text the picture drawer can draw (lib/ogText.ts).
+  const plain = (x: string) => ogText(x);
   const cover = await loadCover(t?.display_cover?.url ?? t?.cover_url);
   return new ImageResponse(
     (
@@ -71,7 +67,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div style={{ width: 360, height: 360, borderRadius: 18, marginRight: 56, background: "#1D1D1D", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 120, color: "#565656" }}>SC//</div>
         )}
         <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "center" }}>
-          <div style={{ fontSize: t && t.title.length > 28 ? 56 : 72, fontWeight: 700, lineHeight: 1.05 }}>{plain(t?.title ?? "Song not found")}</div>
+          <div style={{ fontSize: t && t.title.length > 28 ? 56 : 72, fontWeight: 700, lineHeight: 1.05 }}>{ogText(t?.title ?? "Song not found", "Song")}</div>
           <div style={{ fontSize: 40, color: "#A3A3A3", marginTop: 14 }}>{plain(s.artist?.name ?? "")}</div>
           <div style={{ display: "flex", gap: 14, marginTop: 30 }}>
             <div style={{ fontSize: 30, padding: "6px 20px", border: "2px solid #EDEDED", borderRadius: 999 }}>{status}</div>
