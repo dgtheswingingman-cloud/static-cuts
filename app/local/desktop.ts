@@ -236,7 +236,9 @@ export class LibraryWriter {
 // "Fix them where they are" keeps its own list (3 Dec): songs only copied
 // before were never fixed, so they mustn't count as done when fixing.
 const DONE_KEY = "local_desktop_done";
-const FIXED_KEY = "local_fixed_done";
+// v2 (3 Dec): songs fixed before this could have lost their cover, so all
+// get looked at again; ones that are complete are left alone.
+const FIXED_KEY = "local_fixed_done_v2";
 export function doneSet(fixing = false): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(fixing ? FIXED_KEY : DONE_KEY) ?? "[]") as string[]); } catch { return new Set(); }
 }
