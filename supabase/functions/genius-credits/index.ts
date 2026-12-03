@@ -86,7 +86,7 @@ type Todo = { track_id: string; title: string; artist: string; genius_artist_id:
 // song is found by its title without a search. Added 3 Dec: a search cost a
 // call and 28% found nothing; a song missing from a complete list now costs
 // nothing at all. Lists are re-read after 30 days (new songs).
-const MAX_PAGES = 40; // 2,000 songs; bigger lists fall back to searching for misses
+const MAX_PAGES = 10; // the 500 most popular (40 pages timed out a run); bigger lists fall back to searching for misses
 type SongList = { complete: boolean; songs: Map<string, number> };
 const lists = new Map<number, Promise<SongList | null>>();
 
