@@ -720,7 +720,8 @@ export default function LocalCutsPage() {
   const onPhone = kind === "android";
   const [folders, setFolders] = useState<Folders | null>(null);
   // Phone app: fix songs where they are, or make tidy copies (owner, 2 Dec).
-  const replaceMode = onPhone && folders?.mode === "replace";
+  // "Fix them where they are": the Android app, and the Windows app since 3 Dec.
+  const replaceMode = folders?.mode === "replace";
   const deskReady = !!folders?.watch && (replaceMode || !!folders?.library);
   const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
@@ -837,6 +838,8 @@ export default function LocalCutsPage() {
           if (!rel || o.kind === "asis") { same++; return; }
           const now = await inPlace.replace(rel, o.path.split("/").pop() || o.song.file.name, await blobFor(o, cache));
           doneKeys.push(`${now.rel}|${now.size}`);
+          // Straight away, so the folder watcher doesn't send the fixed file back.
+          markDone([`${now.rel}|${now.size}`]);
         } catch { failed++; } finally { setDone(++n); }
       });
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
@@ -981,7 +984,7 @@ export default function LocalCutsPage() {
             <b>{replaceMode ? "Your music folder" : "1. Where new music arrives"}</b><span>{folders?.watch ?? "Choose the folder songs land in, e.g. your Downloads"}</span>
             <button className="lc-second" disabled={busy} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose"}</button>
           </div>
-          {onPhone && inPlace.can() && (
+          {inPlace.can() && (
             <div className="lc-mode" role="radiogroup" aria-label="What to do with new songs">
               <label className={!replaceMode ? "on" : ""}>
                 <input type="radio" name="lc-mode" checked={!replaceMode} disabled={busy}

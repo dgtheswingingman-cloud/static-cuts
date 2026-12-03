@@ -21,6 +21,9 @@
     "allow-ai-status",
     "allow-ai-generate",
     "allow-app-version",
-    "allow-check-update"
+    "allow-check-update",
+    "allow-set-mode",
+    "allow-replace-watched",
+    "allow-write-watched"
   ]
 }
