@@ -1506,8 +1506,8 @@ export default function LocalCutsPage() {
 
       {!busy && (
         <p className="lc-small lc-foot">
-          Local Cuts fixes the title (with features), artist, album (or &ldquo;Unreleased 2019&rdquo; and so on), year, track number and cover art,
-          and sorts everything into Artist / Album folders. Every song is checked against Static-Cuts and updated wherever its details don&apos;t match;
+          Local Cuts fixes the title (with features), artist, album (or &ldquo;Unreleased 2019&rdquo; and so on), year, track number, cover art and file name{desk && inPlace.can()
+            ? ", right where each song is" : ", and sorts everything into Artist / Album folders"}. Every song is checked against Static-Cuts and updated wherever its details don&apos;t match;
           songs that already match exactly are left alone. Songs that aren&apos;t on Static-Cuts yet keep their own details.
         </p>
       )}

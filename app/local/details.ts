@@ -1,4 +1,4 @@
-import { fixMojibake } from "./tags";
+import { fixMojibake, id3Frames } from "./tags";
 // Local Cuts, the other way round: read the fuller details out of someone's
 // own music files (album, full release date, track number, featured artists,
 // producers, cover art), on their device, so they can fill gaps in the
@@ -66,16 +66,7 @@ function termEnd(enc: number, b: Uint8Array, p: number) {
 
 function parseId3(b: Uint8Array, wantCover: boolean): Raw {
   const out: Raw = {};
-  const ver = b[3];
-  const end = Math.min(10 + syncsafe(b, 6), b.length);
-  let p = 10;
-  if (b[5] & 0x40) p += ver === 4 ? syncsafe(b, 10) : be32(b, 10) + 4;
-  while (p + 10 <= end) {
-    const id = latin1(b.subarray(p, p + 4));
-    if (!/^[A-Z0-9]{4}$/.test(id)) break;
-    const size = ver === 4 ? syncsafe(b, p + 4) : be32(b, p + 4);
-    if (size <= 0 || p + 10 + size > end) break;
-    const d = b.subarray(p + 10, p + 10 + size);
+  for (const { id, data: d } of id3Frames(b)) {
     const text = () => clean(decodeText(d[0], d.subarray(1)));
     if (id === "TALB") out.album = text();
     else if (id === "TRCK") out.track = text();
@@ -109,7 +100,6 @@ function parseId3(b: Uint8Array, wantCover: boolean): Raw {
         if (goodPic(data)) out.cover = wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: data.slice() } : { mime, data: new Uint8Array(0) };
       }
     }
-    p += 10 + size;
   }
   return out;
 }
