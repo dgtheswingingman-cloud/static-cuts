@@ -898,7 +898,8 @@ export default function LocalCutsPage() {
       try {
         const f = await desktop.file(rel);
         const k = `${rel}|${f.size}`;
-        if (already.has(k)) { skipped++; continue; }
+        // Tidied before, but still with no cover: do it again so it gets one.
+        if (already.has(k) && (await readDetails(f, null).then((d) => d.hasCover, () => true))) { skipped++; continue; }
         dropPaths.set(f, `watched/${rel}`);
         files.push(f);
         keys.push(k);
