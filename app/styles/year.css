@@ -89,3 +89,15 @@
 .yr-pitch-cta { display: inline-block; font-size: 1rem; }
 .yr-pitch-small { margin: 14px 0 0; font-size: 0.78rem; color: var(--smoke); }
 .yr-closed { margin-bottom: 8px; }
+
+/* What you're missing from your top artists */
+.yr-missing { margin-bottom: 16px; }
+.yr-gap { padding: 12px 0; border-top: 1px solid var(--hair); }
+.yr-gap-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+.yr-gap-head a { color: var(--bone); text-decoration: none; font-size: 1.05rem; }
+.yr-gap-head span { font-family: var(--font-mono), monospace; font-size: 0.72rem; color: var(--smoke); }
+.yr-gap-bar { height: 8px; margin: 8px 0; background: rgba(237, 237, 237, 0.1); border-radius: 4px; overflow: hidden; }
+.yr-gap-bar i { display: block; height: 100%; background: var(--accent); }
+.yr-gap-picks { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 0.82rem; }
+.yr-gap-picks small { font-family: var(--font-mono), monospace; font-size: 0.68rem; color: var(--smoke); text-transform: uppercase; letter-spacing: 0.08em; }
+.yr-gap-picks a { color: var(--bone); }
