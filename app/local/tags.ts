@@ -54,22 +54,8 @@ function id3Text(b: Uint8Array): string | null {
 
 function readId3v2(b: Uint8Array): Partial<Tags> | null {
   if (b.length < 10 || latin1(b.subarray(0, 3)) !== "ID3") return null;
-  const ver = b[3];
-  const size = (b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9];
-  const end = Math.min(10 + size, b.length);
-  let p = 10;
-  if (b[5] & 0x40) { // extended header
-    const ext = ver === 4 ? (b[10] << 21) | (b[11] << 14) | (b[12] << 7) | b[13] : ((b[10] << 24) | (b[11] << 16) | (b[12] << 8) | b[13]) + 4;
-    p += ext;
-  }
   const out: Partial<Tags> = {};
-  while (p + 10 <= end) {
-    const id = latin1(b.subarray(p, p + 4));
-    if (!/^[A-Z0-9]{4}$/.test(id)) break;
-    const fsize = ver === 4
-      ? (b[p + 4] << 21) | (b[p + 5] << 14) | (b[p + 6] << 7) | b[p + 7]
-      : (b[p + 4] << 24) | (b[p + 5] << 16) | (b[p + 6] << 8) | b[p + 7];
-    const data = b.subarray(p + 10, p + 10 + fsize);
+  for (const { id, data } of id3Frames(b)) {
     if (id === "TIT2") out.title = id3Text(data);
     else if (id === "TPE1") out.artist = id3Text(data);
     else if (id === "TALB") out.album = id3Text(data);
@@ -82,8 +68,64 @@ function readId3v2(b: Uint8Array): Partial<Tags> | null {
       const v = rest.join("").replace(/[\u0000\ufeff\ufffe]/g, "").trim();
       if (desc.replace(/[\ufeff\ufffe]/g, "").trim().toUpperCase() === "STATICCUTS" && CODE.test(v)) out.code = v;
     }
-    p += 10 + fsize;
-    if (fsize <= 0) break;
+  }
+  return out;
+}
+
+// Every frame of an ID3v2 tag, whatever its version (3 Dec test: older
+// ID3v2.2 files weren't read at all, so their songs were never matched).
+// v2.2 frames get their v2.3 names (TT2 -> TIT2, PIC -> APIC with a mime
+// type); unsynchronisation, v2.4 data-length indicators and v2.3 grouping
+// are undone; compressed or encrypted frames are skipped.
+const V22: Record<string, string> = { TT2: "TIT2", TP1: "TPE1", TAL: "TALB", TRK: "TRCK", TYE: "TYER", TXX: "TXXX", COM: "COMM", PIC: "APIC", TP2: "TPE2", TCO: "TCON" };
+function deunsync(d: Uint8Array) {
+  const out = new Uint8Array(d.length); let n = 0;
+  for (let i = 0; i < d.length; i++) { out[n++] = d[i]; if (d[i] === 0xff && d[i + 1] === 0x00) i++; }
+  return out.subarray(0, n);
+}
+export function id3Frames(b0: Uint8Array): { id: string; data: Uint8Array }[] {
+  if (b0.length < 10 || latin1(b0.subarray(0, 3)) !== "ID3") return [];
+  const ver = b0[3], flags = b0[5];
+  const size = (b0[6] << 21) | (b0[7] << 14) | (b0[8] << 7) | b0[9];
+  let b = b0.subarray(10, Math.min(10 + size, b0.length));
+  if (flags & 0x80 && ver < 4) b = deunsync(b); // whole-tag unsynchronisation (v2.2 / v2.3)
+  let p = 0;
+  if (flags & 0x40 && ver >= 3) p += ver === 4 ? ((b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3]) : ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) + 4;
+  const out: { id: string; data: Uint8Array }[] = [];
+  const head = ver === 2 ? 6 : 10;
+  while (p + head <= b.length) {
+    let id = latin1(b.subarray(p, p + (ver === 2 ? 3 : 4)));
+    if (!(ver === 2 ? /^[A-Z0-9]{3}$/ : /^[A-Z0-9]{4}$/).test(id)) break;
+    const fsize = ver === 2 ? (b[p + 3] << 16) | (b[p + 4] << 8) | b[p + 5]
+      : ver === 4 ? (b[p + 4] << 21) | (b[p + 5] << 14) | (b[p + 6] << 7) | b[p + 7]
+      : ((b[p + 4] << 24) | (b[p + 5] << 16) | (b[p + 6] << 8) | b[p + 7]) >>> 0;
+    if (fsize <= 0 || p + head + fsize > b.length) break;
+    let data = b.subarray(p + head, p + head + fsize);
+    p += head + fsize;
+    if (ver === 2) {
+      const to = V22[id];
+      if (!to) continue;
+      if (to === "APIC") {
+        // enc, 3-letter format, type, desc\0, data  ->  enc, mime\0, type, desc\0, data
+        const fmt = latin1(data.subarray(1, 4)).toUpperCase();
+        const mime = new TextEncoder().encode(fmt === "PNG" ? "image/png" : "image/jpeg");
+        const d = new Uint8Array(data.length - 3 + mime.length + 1);
+        d[0] = data[0]; d.set(mime, 1); d[1 + mime.length] = 0; d.set(data.subarray(4), 2 + mime.length);
+        data = d;
+      }
+      id = to;
+    } else if (ver === 4) {
+      const fl = b[p - fsize - 1]; // format flags (the frame header's second flag byte)
+      if (fl & 0x0c) continue;                // compressed / encrypted
+      if (fl & 0x40) data = data.subarray(1); // grouping identity
+      if (fl & 0x01) data = data.subarray(4); // data length indicator
+      if (fl & 0x02) data = deunsync(data);   // unsynchronised frame
+    } else {
+      const fl = b[p - fsize - 1];
+      if (fl & 0xc0) continue;                // compressed / encrypted
+      if (fl & 0x20) data = data.subarray(1); // grouping identity
+    }
+    out.push({ id, data });
   }
   return out;
 }

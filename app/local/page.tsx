@@ -33,7 +33,7 @@ import { useIsAdmin, useIsRealAdmin, usePersonalUser } from "../useIsAdmin";
 import { AdminModePage } from "../components/AdminModeNote";
 import { usePremium } from "../usePremium";
 import { readDuration, readTags } from "./tags";
-import { readCover, readDetails, type FileDetails } from "./details";
+import { markStandIn, readCover, readDetails, type FileDetails } from "./details";
 import { canTag, makeZip, safeName, tidiedCopy, withCode, type NewTags } from "./write";
 import { canPickFolder, pickFolder, pickZipFile, ZipToDisk } from "./zip";
 import { setLocalFile } from "./store";
@@ -62,6 +62,7 @@ type Site = {
   cover_url: string | null; status: string | null; parent_album: string | null; parent_cover: string | null;
   credited_as?: string | null;  // released under another name of theirs
   display_cover?: string | null; // own art, else fans' pick, else a photo of the artist
+  cover_is_photo?: boolean;       // display_cover is only the artist's photo
   code?: string | null;          // its Static-Cuts code, written into the tidied file
 };
 type Stage = "idle" | "reading" | "matching" | "claude" | "archive" | "ready" | "saving" | "saved";
@@ -92,13 +93,14 @@ async function madeCover(title: string | null | undefined, artist: string | null
     for (const l of lines(artist || "", 34, 2)) { g.font = "500 34px system-ui, sans-serif"; g.fillText(l, 40, y + 14); y += 42; }
     g.font = "700 22px system-ui, sans-serif"; g.fillStyle = "#5b5953"; g.fillText("STATIC-CUTS//", 40, 540);
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
-    return blob ? { mime: "image/jpeg", data: new Uint8Array(await blob.arrayBuffer()) } : null;
+    return blob ? { mime: "image/jpeg", data: markStandIn(new Uint8Array(await blob.arrayBuffer())) } : null;
   } catch { return null; }
 }
 
 type Out = { song: Song; path: string; tags: NewTags | null; coverUrl: string | null; kind: "tidied" | "kept" | "claude" | "unsorted" | "asis";
   byFolder?: boolean; // "claude" kind, but named from its artist folder
   ownCover?: boolean; // the file's own picture comes first; coverUrl is the fallback
+  realArt?: boolean;  // coverUrl is the song's real art (not a stand-in like the artist's photo)
   code?: string | null }; // kept files: the code to add (nothing else changes)
 
 const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
@@ -254,6 +256,7 @@ export default function LocalCutsPage() {
     const list = picked.filter((f) => AUDIO.test(f.name) || f.type.startsWith("audio/"));
     if (list.length === 0) { setNote("There's no music in that folder (MP3, FLAC, M4A, WAV, OGG…)."); return null; }
     setNote(null); setSent(null); setSaved(null); setCollected(null); setClaudeNote(null); setPlan([]);
+    batchErr.current = false;
     setAsIs(new Set()); setUndone(0); setQ("");
     site.current = new Map();
     photos.current = new Map();
@@ -282,7 +285,8 @@ export default function LocalCutsPage() {
     const withCode = read.filter((s) => s.code);
     for (let i = 0; i < withCode.length; i += 200) {
       const part = withCode.slice(i, i + 200);
-      const { data } = await supabase.from("track_codes").select("track_id, code").in("code", part.map((s) => s.code!));
+      const { data, error } = await supabase.from("track_codes").select("track_id, code").in("code", part.map((s) => s.code!));
+      if (error) batchErr.current = true;
       const byCode = new Map(((data as { track_id: string; code: string }[] | null) ?? []).map((r) => [r.code, r.track_id]));
       part.forEach((s) => { const id = byCode.get(s.code!); if (id) { s.track_id = id; s.sure = true; } });
     }
@@ -297,7 +301,7 @@ export default function LocalCutsPage() {
     const isArtist = new Map<string, string>();
     for (let i = 0; i < names.length; i += 300) {
       const { data, error } = await supabase.rpc("rpc_match_my_songs", { p_items: names.slice(i, i + 300).map((n) => ({ artist: n, title: "" })), p_artist_id: null });
-      if (error) setNote(`Some folders couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`);
+      if (error) { batchErr.current = true; setNote(`Some folders couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`); }
       ((data as { artist_in: string; artist_id: string | null }[] | null) ?? []).forEach((r) => { if (r.artist_id) isArtist.set(r.artist_in, r.artist_id); });
     }
     for (const s of read) {
@@ -320,7 +324,7 @@ export default function LocalCutsPage() {
       const { data, error } = await supabase.rpc("rpc_match_my_songs", {
         p_items: batch.map((s) => ({ artist: firstArtist(s.artist) ?? s.folder_artist ?? "", title: s.title ?? "" })), p_artist_id: null,
       });
-      if (error) setNote(`Some songs couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`);
+      if (error) { batchErr.current = true; setNote(`Some songs couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`); }
       if (!error) {
         const rows = (data as { track_id: string | null; title: string | null; artist_id: string | null }[]) ?? [];
         batch.forEach((s, j) => {
@@ -360,7 +364,7 @@ export default function LocalCutsPage() {
     for (let i = 0; i < tries.length; i += 300) {
       const batch = tries.slice(i, i + 300);
       const { data, error } = await supabase.rpc("rpc_match_my_songs", { p_items: batch.map((x) => ({ artist: x.artist, title: x.title })), p_artist_id: null });
-      if (error) { setNote(`Some songs couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`); break; }
+      if (error) { batchErr.current = true; setNote(`Some songs couldn't be checked against the archive (${error.message}). Run the folder again in a minute.`); break; }
       const rows = (data as { track_id: string | null; title: string | null; artist_id: string | null }[]) ?? [];
       batch.forEach((x, j) => {
         const r = rows[j];
@@ -385,6 +389,7 @@ export default function LocalCutsPage() {
         if (error) {
           let msg = error.message, status = 0;
           try { const ctx = (error as { context?: Response }).context; status = ctx?.status ?? 0; const j = ctx ? await ctx.json() : null; if (j?.error) msg = j.error; } catch { /* keep */ }
+          batchErr.current = true;
           if ([401, 403, 429].includes(status)) stopped = msg; else skipped += b.length;
         } else {
           type R = { ref: string; track_id: string | null; artist_id: string | null; confidence: string | null; why: string | null; clean: Clean };
@@ -461,7 +466,7 @@ export default function LocalCutsPage() {
       const { data, error } = await supabase.from("tracks")
         .select("id, title, album, release_date, leak_date, track_number, featured_artists, producers, length_sec, cover_url, release_status, parent_track_id, credited_as, artists!artist_id(name)")
         .in("id", ids.slice(i, i + 200));
-      if (error) setNote(`Couldn't load the archive's details for your matched songs (${error.message}), so they're filed as they are. Try again in a minute.`);
+      if (error) { batchErr.current = true; setNote(`Couldn't load the archive's details for your matched songs (${error.message}), so they're filed as they are. Try again in a minute.`); }
       type Row = Omit<Site, "artist" | "status" | "parent_album" | "parent_cover"> & { release_status: string | null; parent_track_id: string | null; artists: { name: string } | null };
       const rows = (data as Row[] | null) ?? [];
       const parents = [...new Set(rows.map((r) => r.parent_track_id).filter(Boolean))] as string[];
@@ -474,6 +479,7 @@ export default function LocalCutsPage() {
       // pick, else a photo of the artist (so every file gets a cover).
       const { data: cv } = await supabase.rpc("rpc_track_covers", { p_ids: rows.map((r) => r.id) });
       const covers = new Map(((cv as { id: string; url: string | null }[] | null) ?? []).map((c) => [c.id, c.url]));
+      const photoOnly = new Set(((cv as { id: string; kind?: string | null }[] | null) ?? []).filter((c) => c.kind === "artist").map((c) => c.id));
       const { data: cd } = await supabase.from("track_codes").select("track_id, code").in("track_id", rows.map((r) => r.id));
       const codes = new Map(((cd as { track_id: string; code: string }[] | null) ?? []).map((c) => [c.track_id, c.code]));
       rows.forEach((r) => site.current.set(r.id, {
@@ -481,6 +487,7 @@ export default function LocalCutsPage() {
         parent_album: r.parent_track_id ? pm.get(r.parent_track_id)?.album ?? null : null,
         parent_cover: r.parent_track_id ? pm.get(r.parent_track_id)?.cover_url ?? null : null,
         display_cover: covers.get(r.id) ?? null,
+        cover_is_photo: photoOnly.has(r.id),
         code: codes.get(r.id) ?? null,
       }));
     }
@@ -637,6 +644,7 @@ export default function LocalCutsPage() {
           // A picture already in the file stays (3 Dec: only the archive's own
           // art or a stand-in would replace it, and those aren't better).
           song: s, path: place(t.artist, album, title, s.file), kind: "tidied", coverUrl: t.display_cover ?? t.cover_url ?? t.parent_cover, ownCover: !!s.details?.hasCover,
+          realArt: !!(t.cover_url || t.parent_cover || (t.display_cover && !t.cover_is_photo)),
           tags: { title, artist, album, albumArtist: t.artist, track: t.track_number ? String(t.track_number) : null, year, code: t.code ?? null },
         };
       }
@@ -651,6 +659,7 @@ export default function LocalCutsPage() {
         const title = own + feat;
         return {
           song: s, path: place(b.artist, album, title, s.file), kind: "tidied", coverUrl: b.display_cover ?? b.cover_url ?? b.parent_cover, ownCover: !!s.details?.hasCover,
+          realArt: !!(b.cover_url || b.parent_cover || (b.display_cover && !b.cover_is_photo)),
           tags: { title, artist: b.credited_as || b.artist, album, albumArtist: b.artist, track: null, year: null },
         };
       }
@@ -696,8 +705,12 @@ export default function LocalCutsPage() {
 
   // --------------------------------------------------------------- saving
 
-  async function coverBytes(url: string | null, cache: Map<string, NewTags["cover"]>) {
+  async function coverBytes(url: string | null, cache: Map<string, NewTags["cover"]>, standIn = false): Promise<NewTags["cover"]> {
     if (!url) return null;
+    if (standIn) {
+      const c = await coverBytes(url, cache);
+      return c ? { ...c, data: markStandIn(c.data) } : null;
+    }
     if (cache.has(url)) return cache.get(url)!;
     try {
       const res = await fetch(`/api/img?u=${encodeURIComponent(url)}`);
@@ -728,7 +741,7 @@ export default function LocalCutsPage() {
       } catch { return null; }
     };
     let cover: NewTags["cover"] = o.ownCover ? await own() : null;
-    if (!cover) cover = (await coverBytes(o.coverUrl, cache)) ?? null;
+    if (!cover) cover = (await coverBytes(o.coverUrl, cache, !o.realArt)) ?? null;
     if (!cover && !o.ownCover) cover = await own();
     if (!cover) cover = await madeCover(o.tags.title, o.tags.artist);
     return tidiedCopy(o.song.file, { ...o.tags, cover });
@@ -737,7 +750,7 @@ export default function LocalCutsPage() {
     const q = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
     const what = { tidied: "details from the archive", kept: "not on the site, well tagged: kept its own details", claude: "not on the site: tidied by Claude", unsorted: "couldn't be identified: kept as it was", asis: "you chose to keep it as it was" };
     return new Blob([["original file,new file,what happened,title,artist,album",
-      ...list.map((o) => [pathOf(o.song.file), o.path, o.byFolder ? "not on the site: named from its artist folder" : what[o.kind], o.tags?.title ?? o.song.title, o.tags?.artist ?? o.song.artist, o.tags?.album ?? o.song.album].map(q).join(","))].join("\n")], { type: "text/csv" });
+      ...list.map((o) => [pathOf(o.song.file).replace(/^watched\//, ""), o.path.split("/").pop() || o.path, o.byFolder ? "not on the site: named from its artist folder" : what[o.kind], o.tags?.title ?? o.song.title, o.tags?.artist ?? o.song.artist, o.tags?.album ?? o.song.album].map(q).join(","))].join("\n")], { type: "text/csv" });
   }
 
   // Straight into a folder the person picks (no zip to build or unzip).
@@ -807,11 +820,17 @@ export default function LocalCutsPage() {
   const [showChanges, setShowChanges] = useState(false);
   const runSame = useRef(0);    // fixing: already had everything
   const runMissing = useRef(0); // fixing: not on the site, left as it was
+  const runUnchecked = useRef(0); // fixing: couldn't be checked (connection), tried again next run
+  // Something failed while checking this batch against the archive (3 Dec
+  // test: a moment's lost connection made songs look "not on Static-Cuts"
+  // and they were never looked at again).
+  const batchErr = useRef(false);
   // A file that already says exactly what the archive would write (title,
   // artist, album, year, track, code, a cover and a tidy name) is left alone.
   function complete(o: Out, rel: string, name: string) {
     const s = o.song, t = o.tags;
-    if (!t || !s.details?.hasCover || !s.fromTags) return false;
+    if (!t || !s.fromTags) return false;
+    if (!s.details?.hasCover && !(s.details?.standInCover && !o.realArt)) return false;
     const eq = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim() === (b ?? "").trim();
     const num = (x: string | null | undefined) => (x ?? "").match(/\d+/)?.[0]?.replace(/^0+/, "") ?? "";
     return eq(s.title, t.title) && eq(s.artist, t.artist) && eq(s.album, t.album)
@@ -924,6 +943,7 @@ export default function LocalCutsPage() {
         runSkipped.current = 0;
         runSame.current = 0;
         runMissing.current = 0;
+        runUnchecked.current = 0;
         runShared.current = 0;
         runFull.current = false;
       }
@@ -987,7 +1007,7 @@ export default function LocalCutsPage() {
     if (queue.current.length === 0) again.current = false;
     if (files.length === 0) {
       if (queue.current.length > 0) return; // more batches to come
-      if (runFixed.current + runFailed.current + runSame.current + runMissing.current + runSkipped.current > 0) { finish(); return; }
+      if (runFixed.current + runFailed.current + runSame.current + runMissing.current + runUnchecked.current + runSkipped.current > 0) { finish(); return; }
       {
         setDeskMsg("Those files couldn't be read (moved, deleted or still in use).");
       }
@@ -1013,19 +1033,18 @@ export default function LocalCutsPage() {
             // Every song gets a cover (3 Dec): one left as it was but with no
             // picture gets just a cover added (its own details are kept).
             const s0 = o.song;
-            if (!s0.details?.hasCover && canTag(s0.file.name)) {
+            if (!s0.details?.hasCover && !s0.details?.standInCover && canTag(s0.file.name)) {
               const keepName = rel.split("/").pop() || s0.file.name;
               const title = s0.title || s0.file.name.replace(/\.[^.]+$/, "");
               const photo = s0.artist_id ? photos.current.get(s0.artist_id) ?? null : null;
-              const cover = (await coverBytes(photo, cache)) ?? await madeCover(title, s0.artist);
+              const cover = (await coverBytes(photo, cache, true)) ?? await madeCover(title, s0.artist);
               const now = await inPlace.replace(rel, keepName, await tidiedCopy(s0.file, {
                 title, artist: s0.artist ?? "", album: s0.album ?? null, albumArtist: null,
                 track: s0.track ?? null, year: s0.year?.slice(0, 4) ?? null, code: s0.code ?? null, cover }));
-              doneKeys.push(`${now.rel}|${now.size}`);
-              markDone([`${now.rel}|${now.size}`], true);
+              if (!batchErr.current) { doneKeys.push(`${now.rel}|${now.size}`); markDone([`${now.rel}|${now.size}`], true); }
               fixedRels.current.add(now.rel);
-            } else if (s0.details?.hasCover) doneKeys.push(`${rel}|${s0.file.size}`);
-            runMissing.current++;
+            } else if ((s0.details?.hasCover || s0.details?.standInCover) && !batchErr.current) doneKeys.push(`${rel}|${s0.file.size}`);
+            if (batchErr.current) runUnchecked.current++; else runMissing.current++;
             return;
           }
           // Already has everything the archive would write: left alone.
@@ -1076,6 +1095,7 @@ export default function LocalCutsPage() {
       `${verb.toLowerCase()} ${f(runFixed.current)}`,
       ok ? `${f(ok)} already had everything` : null,
       runMissing.current ? `${f(runMissing.current)} not on Static-Cuts yet (kept their own details)` : null,
+      runUnchecked.current ? `${f(runUnchecked.current)} couldn't be checked (connection trouble): press Go again to finish them` : null,
       runFailed.current ? `${f(runFailed.current)} couldn't be saved` : null,
       runShared.current ? `${f(runShared.current)} details sent to improve Static-Cuts` : null,
     ].filter(Boolean).join(", ");
@@ -1229,11 +1249,11 @@ export default function LocalCutsPage() {
           ) : (
             <>
               <button className="lc-save lc-go" disabled={!deskReady || busy} onClick={() => { setLastRun(null); tidyExisting(false); }}>Go</button>
-              <p className="lc-desk-status">
+              {!lastRun && <p className="lc-desk-status">
                 {!deskReady
                   ? "Choose your music folder first."
                   : "Go works through every song in the folder and gives it the right title, artist, album, cover and file name from Static-Cuts. Songs that already have everything are left alone. Anything your files know that Static-Cuts doesn't is sent to improve it. New songs you add are done automatically."}
-              </p>
+              </p>}
             </>
           )}
 
@@ -1506,8 +1526,8 @@ export default function LocalCutsPage() {
 
       {!busy && (
         <p className="lc-small lc-foot">
-          Local Cuts fixes the title (with features), artist, album (or &ldquo;Unreleased 2019&rdquo; and so on), year, track number and cover art,
-          and sorts everything into Artist / Album folders. Every song is checked against Static-Cuts and updated wherever its details don&apos;t match;
+          Local Cuts fixes the title (with features), artist, album (or &ldquo;Unreleased 2019&rdquo; and so on), year, track number, cover art and file name{desk && inPlace.can()
+            ? ", right where each song is" : ", and sorts everything into Artist / Album folders"}. Every song is checked against Static-Cuts and updated wherever its details don&apos;t match;
           songs that already match exactly are left alone. Songs that aren&apos;t on Static-Cuts yet keep their own details.
         </p>
       )}
