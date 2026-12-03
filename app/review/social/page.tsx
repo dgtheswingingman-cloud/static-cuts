@@ -20,6 +20,7 @@ import { eraHref } from "../../components/AlbumOfWeek";
 import { ModPage, ModButton, ModTag, ModNotice, ModLoading, ModEmpty } from "../../components/Mod";
 import "../../styles/social.css";
 import AutoPost from "./AutoPost";
+import HelpPost from "./HelpPost";
 
 type Platform = "instagram" | "tiktok" | "x";
 type Post = {
@@ -35,7 +36,7 @@ type Cand = { week_start: string; artist_id: string; artist: string; album_key: 
   era_key: string | null; unreleased: number; highlights: string[]; reasons: string | null; blurb: string | null };
 type AotwData = { week_start: string; pick: (Cand & { picked_at: string }) | null; candidates: Cand[] };
 
-const KIND: Record<string, string> = { song_of_day: "Song of the day", on_this_day: "On this day", album_of_week: "Album of the week", monthly: "Monthly roundup" };
+const KIND: Record<string, string> = { song_of_day: "Song of the day", on_this_day: "On this day", album_of_week: "Album of the week", monthly: "Monthly roundup", help_wanted: "Help wanted" };
 const ORDER = ["monthly", "album_of_week", "song_of_day", "on_this_day"];
 const PLATFORMS: { key: Platform; label: string; f: SocialFormat; limit: number }[] = [
   { key: "instagram", label: "Instagram", f: "ig", limit: 2200 },
@@ -56,6 +57,7 @@ function title(p: Post) {
   const r = p.ref;
   if (p.kind === "monthly") return at(r.month).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   if (p.kind === "on_this_day") return (r.songs ?? []).map((s: Song) => s.title).join(" · ");
+  if (p.kind === "help_wanted") return r.artist ? `Know your ${r.artist}?` : (r.songs ?? []).map((s: Song) => s.title).join(" · ");
   return `${r.artist} – ${r.title}`;
 }
 const fileName = (p: Post, f: SocialFormat, n: number) =>
@@ -294,6 +296,7 @@ function Calendar() {
     <ModPage title="Posts & picks" intro="The month's posts and picks. Song of the day and on this day every day, album of the week on Mondays, last month's roundup on the 1st. Pick a day to choose its song, pick the album, and get the posts.">
       {error && <ModNotice kind="error" onClose={() => setError(null)}>{error}</ModNotice>}
       <AutoPost />
+      <HelpPost />
       <div className="soc-month">
         <button className="tab" onClick={() => setMonth(addMonths(month, -1))}>← {at(addMonths(month, -1)).toLocaleDateString("en-GB", { month: "short" })}</button>
         <span className="soc-month-name">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>

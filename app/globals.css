@@ -3081,8 +3081,8 @@ body:has(.ms-chat-page) .site-credit { display: none; }
 .st-btn:disabled { opacity: 0.45; cursor: default; }
 .st-wide { width: 100%; margin-top: 12px; padding: 11px; }
 .st-btn-danger { border-color: var(--red); color: var(--red); }
-.st-seg { display: inline-flex; border: 1.5px solid var(--bone); border-radius: 4px; overflow: hidden; }
-.st-seg button { padding: 7px 16px; background: none; border: 0; color: var(--bone); cursor: pointer; font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.st-seg { display: inline-flex; max-width: 100%; border: 1.5px solid var(--bone); border-radius: 4px; overflow: hidden; overflow-x: auto; scrollbar-width: none; }
+.st-seg button { flex: none; white-space: nowrap; padding: 7px 16px; background: none; border: 0; color: var(--bone); cursor: pointer; font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .st-seg button.on { background: var(--accent); color: var(--on-accent, #070707); }
 .st-colour { display: flex; align-items: center; gap: 10px; }
 .st-swatch { width: 34px; height: 34px; border-radius: 6px; flex: none; border: 1px solid var(--hair-strong); }

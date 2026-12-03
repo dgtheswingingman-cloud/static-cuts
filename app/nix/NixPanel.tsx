@@ -4,6 +4,7 @@
 // pick the model, see what it's doing. On the website: how to get it.
 
 import { useEffect, useState } from "react";
+import Switch from "../settings/Switch";
 import Link from "next/link";
 import { inDesktopApp } from "../local/desktop";
 import { nixChoose, nixRefresh, nixState, nixTurnOn, subscribe, SUGGESTED_MODEL, type NixState } from "./worker";
@@ -30,13 +31,13 @@ export default function NixPanel() {
   return (
     <section className="cr-box">
       <div className="section-label">Run NIX on this PC</div>
-      <label className="nix-switch">
-        <input type="checkbox" checked={s.on} disabled={!s.allowed || st?.appTooOld} onChange={(e) => nixTurnOn(e.target.checked)} />
+      <div className="nix-switch">
         <span>
           <b>Run NIX on {st?.pc ?? "this PC"}</b>: NIX&apos;s AI work (review notes, suggestions, sub-version checks, blurbs) runs here on
           your own model, for free, instead of Claude. It keeps going on any page and in the tray.
         </span>
-      </label>
+        <Switch on={s.on} label="Run NIX on this PC" disabled={!s.allowed || st?.appTooOld} onChange={() => nixTurnOn(!s.on)} />
+      </div>
       <p className="comment-meta nix-status">
         {!s.allowed ? "Only the owner and admins can run NIX."
           : !st ? "Looking for Ollama…"

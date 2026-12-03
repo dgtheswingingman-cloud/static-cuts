@@ -1,5 +1,6 @@
 "use client";
 import "../styles/local.css";
+import Switch from "../settings/Switch";
 
 // Local Cuts: drop your music folder in, get a tidy zip out, ready for
 // Spotify Local Files. One run, no setup:
@@ -1010,11 +1011,11 @@ export default function LocalCutsPage() {
           {premium && deskReady && (
             <button className="lc-second" disabled={busy} onClick={() => tidyExisting(false)}>{replaceMode ? "Fix what's already in the folder" : "Tidy what's already in the folder"}</button>
           )}
-          {!onPhone && <label className="lc-share">
-            <input type="checkbox" checked={autostart}
-              onChange={async (e) => { try { setAutostart(await desktop.setAutostart(e.target.checked)); } catch (err) { setDeskErr(String(err)); } }} />
+          {!onPhone && <div className="lc-share">
             <span><b>Start with Windows</b>: open quietly in the tray when your computer starts, so new music is always tidied.</span>
-          </label>}
+            <Switch on={autostart} label="Start with Windows"
+              onChange={async () => { try { setAutostart(await desktop.setAutostart(!autostart)); } catch (err) { setDeskErr(String(err)); } }} />
+          </div>}
           {!onPhone && <p className="lc-desk-ver">
             App version {appVer ?? "(an older one)"} ·{" "}
             <button className="inline-link-btn" disabled={checking} onClick={checkForUpdate}>{checking ? "Checking…" : "Check for updates"}</button>
@@ -1059,10 +1060,10 @@ export default function LocalCutsPage() {
         </label>
       )}
       {(stage === "idle" || stage === "ready" || stage === "saved") && user && !results && (
-        <label className="lc-share">
-          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+        <div className="lc-share">
           <span><b>Help the archive</b>: send what your well-tagged files know that Static-Cuts doesn&apos;t (song details and cover art) as suggestions, checked before anything changes. Your music itself is never sent.</span>
-        </label>
+          <Switch on={share} label="Help the archive" onChange={() => setShare(!share)} />
+        </div>
       )}
       {note && <div className="lc-note-box warn"><span className="lc-sl" style={{ color: "#F5B841" }}>//</span><span>{note}</span></div>}
 

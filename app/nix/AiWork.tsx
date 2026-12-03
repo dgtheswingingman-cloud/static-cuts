@@ -10,6 +10,7 @@
 //   Teaching    the worked examples NIX's next prompt for a job carries
 
 import { useEffect, useState } from "react";
+import Switch from "../settings/Switch";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { useIsOwner } from "../useIsAdmin";
@@ -237,13 +238,13 @@ export function Switches({ jobs }: { jobs: Job[] }) {
         const j = jobs.find((x) => x.kind === k);
         const v = j ? verdict(j) : null;
         return (
-          <label key={k} className="nix-switch nix-switch-row">
-            <input type="checkbox" checked={on.includes(k)} disabled={!isOwner || busy === k} onChange={(e) => flip(k, e.target.checked)} />
+          <div key={k} className="nix-switch nix-switch-row">
             <span>
               <b>{j?.label ?? k}</b>: {ABOUT[k]}
               {v && <span className={`nix-pill nix-pill-${v.tone}`}>{v.label}</span>}
             </span>
-          </label>
+            <Switch on={on.includes(k)} label={j?.label ?? k} disabled={!isOwner || busy === k} onChange={() => flip(k, !on.includes(k))} />
+          </div>
         );
       })}
       {!isOwner && <p className="comment-meta">Only the owner can switch these.</p>}

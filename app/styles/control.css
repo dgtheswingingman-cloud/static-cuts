@@ -4,6 +4,7 @@
 .cr-title span { color: var(--accent); }
 .cr-tabs { margin: 10px 0 16px; }
 .cr-tabs button { padding: 10px 22px; }
+@media (max-width: 640px) { .cr-tabs button { padding: 10px 14px; } }
 .cr-box { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 14px 16px; background: color-mix(in srgb, var(--void) 80%, transparent); margin-bottom: 14px; break-inside: avoid; display: block; min-width: 0; }
 .cr-page .section-label { margin: 0 0 10px !important; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; font-size: 1.4rem; letter-spacing: 0; text-transform: uppercase; color: var(--bone); }
 .cr-page .section-label::after { content: "//"; color: var(--accent); margin-left: 2px; }

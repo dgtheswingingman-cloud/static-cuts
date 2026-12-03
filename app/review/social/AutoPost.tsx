@@ -17,7 +17,7 @@ type Auto = {
   recent: { platform: P; ok: boolean; error: string | null; at: string; kind: string }[];
 };
 const NAME: Record<P, string> = { x: "X", instagram: "Instagram", tiktok: "TikTok" };
-const KIND: Record<string, string> = { song_of_day: "song of the day", on_this_day: "on this day", album_of_week: "album of the week", monthly: "roundup" };
+const KIND: Record<string, string> = { song_of_day: "song of the day", on_this_day: "on this day", album_of_week: "album of the week", monthly: "roundup", help_wanted: "help wanted" };
 const ago = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function AutoPost() {

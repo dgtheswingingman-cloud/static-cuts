@@ -114,7 +114,8 @@
 
 /* Help the archive switch, under the drop area. */
 .lc-share { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 4px; font-size: 0.82rem; color: var(--smoke); line-height: 1.45; cursor: pointer; }
-.lc-share input { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--accent); }
+.lc-share { justify-content: space-between; cursor: default; }
+.lc-share > .st-switch { margin-top: 1px; }
 .lc-share b { color: var(--bone); }
 /* Every file, and "Not this song" on Claude's guesses. */
 .lc-not { flex: none; background: none; border: 1.5px solid var(--hair-strong); border-radius: 4px; color: var(--bone); padding: 6px 10px; min-height: 32px; font-family: var(--font-mono), monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; white-space: nowrap; }
