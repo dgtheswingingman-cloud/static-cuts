@@ -90,7 +90,7 @@ const MAX_PAGES = 40; // 2,000 songs; bigger lists fall back to searching for mi
 type SongList = { complete: boolean; songs: Map<string, number> };
 const lists = new Map<number, Promise<SongList | null>>();
 
-async function artistList(artistId: number, token: string): Promise<SongList | null> {
+async function artistList(artistId: number, token: string, secret: string): Promise<SongList | null> {
   const { data: meta } = await db.from("genius_artist_lists").select("complete, listed_at").eq("genius_artist_id", artistId).maybeSingle();
   if (meta && Date.parse(meta.listed_at) > Date.now() - 30 * 864e5) {
     const songs = new Map<string, number>();
@@ -102,8 +102,7 @@ async function artistList(artistId: number, token: string): Promise<SongList | n
     return { complete: meta.complete, songs };
   }
   // Only worth reading when the artist has a few songs waiting.
-  const { count } = await db.from("tracks").select("id, artists!inner(genius_artist_id)", { count: "exact", head: true })
-    .eq("artists.genius_artist_id", String(artistId)).is("genius_checked_at", null);
+  const { data: count } = await db.rpc("sc_genius_waiting", { p_secret: secret, p_gid: String(artistId) });
   if ((count ?? 0) < 5) return null;
   const songs = new Map<string, number>();
   let complete = false;
@@ -171,7 +170,7 @@ Deno.serve(async (req) => {
     let id = t.genius_song_id;
     const knownArtist = t.genius_artist_id && /^\d+$/.test(t.genius_artist_id) ? Number(t.genius_artist_id) : null;
     if (!id && knownArtist) {
-      if (!lists.has(knownArtist)) lists.set(knownArtist, artistList(knownArtist, token).catch((e) => { lists.delete(knownArtist); throw e; }));
+      if (!lists.has(knownArtist)) lists.set(knownArtist, artistList(knownArtist, token, secret!).catch((e) => { lists.delete(knownArtist); throw e; }));
       const list = await lists.get(knownArtist)!;
       if (list) {
         const found = list.songs.get(key(t.title.replace(/\s*\[[^\]]*\]/g, "")));
