@@ -81,7 +81,7 @@ type Miss = { query: string; kind: string; times: number; last_at: string; now_f
 
 type Progress = {
   spotify: { left: number; searched: number; linked: number; links_checked_30d: number; paused_until: string | null };
-  genius: { checked: number; left: number };
+  genius: { checked: number; left: number; per_day?: number };
   covers: { have: number; left: number };
   guests: Record<string, number>;
 };
@@ -208,7 +208,7 @@ export default function HealthPanel({ part }: { part: "health" | "people" }) {
                   />
                   <Tile label="songs with a Spotify link" value={n(sp.linked)} />
                   <Tile label="links re-checked (30 days)" value={`${n(sp.links_checked_30d)} / ${n(sp.linked)}`} />
-                  <Tile label={`Genius credits checked · ${eta(progress.genius.left, 2160)}`} value={`${n(progress.genius.checked)} / ${n(progress.genius.checked + progress.genius.left)}`} />
+                  <Tile label={`Genius credits checked · ${eta(progress.genius.left, Math.max(500, progress.genius.per_day ?? 3900))}`} value={`${n(progress.genius.checked)} / ${n(progress.genius.checked + progress.genius.left)}`} />
                   <Tile label={`artwork found${progress.covers.left ? ` · ${n(progress.covers.left)} to fetch` : ""}`} value={n(progress.covers.have)} />
                   <Tile
                     label={`guest artists sorted · ${n(progress.guests.pending ?? 0)} to check, ${n(progress.guests.review ?? 0)} for you`}

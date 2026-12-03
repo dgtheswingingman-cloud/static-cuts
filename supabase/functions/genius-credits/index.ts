@@ -4,7 +4,7 @@
 // artwork fields from Genius, and saves samples / interpolations / remixes /
 // covers between songs, a few songs at a time (see 20261019190000_genius_credits.sql).
 // The timer runs every minute. Owner's pace setting (sc_genius_pace):
-//   normal: every 3 minutes, up to 15 songs, 1.5 seconds between requests
+//   normal: every 3 minutes, up to 30 songs, 1.5 seconds between requests
 //   max ("extreme"): every minute, three workers for up to 50 seconds, with
 //        the site paused for everyone else; ends after 3 hours or when
 //        every song has been checked (sc_genius_extreme_done)
@@ -12,6 +12,8 @@
 // asks) and drops back to normal by itself (sc_genius_slowed).
 // Only confident matches are used: the title must match and the artist must
 // be the song's main artist or one of its featured artists.
+// Songs are found in the artist's Genius song list where possible (no
+// search: see artistList below).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -33,7 +35,7 @@ const json = (body: unknown, status = 200) =>
 let gapMs = 2000;
 const pause = () => new Promise((r) => setTimeout(r, gapMs));
 const PACES: Record<string, { workers: number; songs: number; gap: number; seconds: number }> = {
-  normal: { workers: 1, songs: 15, gap: 1500, seconds: 50 },
+  normal: { workers: 1, songs: 30, gap: 1500, seconds: 50 }, // 30 since 3 Dec: list matches need one call, not ~2.5
   max: { workers: 3, songs: 300, gap: 300, seconds: 50 },
 };
 
@@ -79,6 +81,49 @@ async function genius(path: string, token: string) {
 
 type Todo = { track_id: string; title: string; artist: string; genius_artist_id: string | null; genius_song_id: number | null };
 
+// An artist's Genius songs (theirs and ones they're featured on), read once
+// at 50 a call and kept (genius_artist_lists / genius_artist_songs), so a
+// song is found by its title without a search. Added 3 Dec: a search cost a
+// call and 28% found nothing; a song missing from a complete list now costs
+// nothing at all. Lists are re-read after 30 days (new songs).
+const MAX_PAGES = 40; // 2,000 songs; bigger lists fall back to searching for misses
+type SongList = { complete: boolean; songs: Map<string, number> };
+const lists = new Map<number, Promise<SongList | null>>();
+
+async function artistList(artistId: number, token: string): Promise<SongList | null> {
+  const { data: meta } = await db.from("genius_artist_lists").select("complete, listed_at").eq("genius_artist_id", artistId).maybeSingle();
+  if (meta && Date.parse(meta.listed_at) > Date.now() - 30 * 864e5) {
+    const songs = new Map<string, number>();
+    for (let from = 0; ; from += 1000) {
+      const { data } = await db.from("genius_artist_songs").select("song_key, song_id").eq("genius_artist_id", artistId).range(from, from + 999);
+      (data ?? []).forEach((r) => songs.set(r.song_key, r.song_id));
+      if (!data || data.length < 1000) break;
+    }
+    return { complete: meta.complete, songs };
+  }
+  // Only worth reading when the artist has a few songs waiting.
+  const { count } = await db.from("tracks").select("id, artists!inner(genius_artist_id)", { count: "exact", head: true })
+    .eq("artists.genius_artist_id", String(artistId)).is("genius_checked_at", null);
+  if ((count ?? 0) < 5) return null;
+  const songs = new Map<string, number>();
+  let complete = false;
+  for (let page = 1; page <= Math.min(MAX_PAGES, Math.ceil((count ?? 0) / 5)); page++) {
+    const r = await genius(`/artists/${artistId}/songs?per_page=50&page=${page}&sort=popularity`, token);
+    await pause();
+    if (!r) return null;
+    for (const x of (r.songs ?? []) as any[]) {
+      const k = key(x.title);
+      if (k && !songs.has(k)) songs.set(k, x.id);
+    }
+    if (!r.next_page) { complete = true; break; }
+  }
+  const rows = [...songs].map(([song_key, song_id]) => ({ genius_artist_id: artistId, song_key, song_id }));
+  await db.from("genius_artist_songs").delete().eq("genius_artist_id", artistId);
+  for (let i = 0; i < rows.length; i += 500) await db.from("genius_artist_songs").upsert(rows.slice(i, i + 500));
+  await db.from("genius_artist_lists").upsert({ genius_artist_id: artistId, listed_at: new Date().toISOString(), complete, songs: rows.length });
+  return { complete, songs };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret");
   if (!secret) return json({ error: "not authorized" }, 403);
@@ -104,6 +149,7 @@ Deno.serve(async (req) => {
   }
 
   const results: Record<string, unknown>[] = [];
+  let listHits = 0, listMisses = 0, searches = 0;
   let stopped: string | null = null;
   let slowed = false;
   let saved = 0;
@@ -118,11 +164,24 @@ Deno.serve(async (req) => {
   async function one(t: Todo) {
 
     let id = t.genius_song_id;
+    const knownArtist = t.genius_artist_id && /^\d+$/.test(t.genius_artist_id) ? Number(t.genius_artist_id) : null;
+    if (!id && knownArtist) {
+      if (!lists.has(knownArtist)) lists.set(knownArtist, artistList(knownArtist, token).catch((e) => { lists.delete(knownArtist); throw e; }));
+      const list = await lists.get(knownArtist)!;
+      if (list) {
+        const found = list.songs.get(key(t.title.replace(/\s*\[[^\]]*\]/g, "")));
+        if (found) { id = found; listHits++; }
+        else if (list.complete) { results.push({ track_id: t.track_id }); listMisses++; return; }
+      }
+    }
     if (!id) {
+      searches++;
       const q = `${t.title.replace(/[([].*?[)\]]/g, " ")} ${t.artist}`.replace(/\s+/g, " ").trim();
       const s = await genius(`/search?per_page=10&q=${encodeURIComponent(q)}`, token);
       await pause();
-      const want = key(t.title);
+      // Tracker tags in square brackets ([V1], [Mixtape], [CD Version]) aren't
+      // part of the title on Genius.
+      const want = key(t.title.replace(/\s*\[[^\]]*\]/g, ""));
       const artistId = t.genius_artist_id && /^\d+$/.test(t.genius_artist_id) ? Number(t.genius_artist_id) : null;
       const hit = (s?.hits ?? []).map((h: any) => h.result).find((r: any) =>
         r && key(r.title) === want &&
@@ -178,5 +237,5 @@ Deno.serve(async (req) => {
     const { data: np } = await db.rpc("sc_genius_slowed", { p_secret: secret });
     pacedDown = (np as string) ?? null;
   }
-  return json({ ok: true, pace: paceKey, checked: (todo ?? []).length - queue.length, matched: saved, stopped, paced_down: pacedDown });
+  return json({ ok: true, pace: paceKey, checked: (todo ?? []).length - queue.length, matched: saved, from_lists: listHits, not_on_genius: listMisses, searches, stopped, paced_down: pacedDown });
 });
