@@ -28,6 +28,10 @@ async function billing(body: Record<string, unknown>) {
 export default function Plans() {
   const { user, loading } = useAuth();
   const { premium, until, stripe, customer, reload } = usePremium();
+  // The Play Store / App Store versions of the app: their rules don't allow
+  // buying premium through the site there (owner, 3 Dec).
+  const [storeApp, setStoreApp] = useState(false);
+  useEffect(() => { setStoreApp(/StaticCutsApp\/(Android-Play|iOS)/.test(navigator.userAgent)); }, []);
   const [prices, setPrices] = useState<{ month: Price; year: Price; test?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -83,7 +87,10 @@ export default function Plans() {
       {!paying && founders !== null && founders > 0 && (
         <p className="if-p pm-founder"><span>◆</span> <b>{founders} of 100 founder spots left.</b> The first 100 people to go premium get a numbered founder badge, kept for good.</p>
       )}
-      {!paying && (
+      {!paying && storeApp && (
+        <p className="if-p">Premium can&apos;t be bought in this app.</p>
+      )}
+      {!paying && !storeApp && (
         <div className="pm-plans">
           {([["month", "Monthly", "a month"], ["year", "Yearly", "a year"]] as const).map(([plan, name, per]) => (
             <div key={plan} className={`pm-plan${plan === "year" ? " best" : ""}`}>

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy & terms · Static-Cuts//", a
 
 export default function LegalPage() {
   return (
-    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 2 December 2026."
+    <InfoShell title="PRIVACY & TERMS" here="/legal" intro="How your data is used and the rules for using Static-Cuts//. Last updated 3 December 2026."
       sections={[["plain", "In plain English"], ["privacy", "Privacy"], ["terms", "Terms"], ["premium", "Premium & payments"]]}>
       <InfoSection id="plain" title="In plain English" className="if-plain">
         <p className="if-p">
@@ -49,6 +49,28 @@ export default function LegalPage() {
           publicly, but who voted which way isn&apos;t shown. Ratings work the same way. Reports on comments
           are only seen by moderators. Notifications and songs you watch are private to you, and you can turn the
           daily summary off in settings.
+        </p>
+            </div>
+          </details>
+          <details className="if-q" id="android-app">
+            <summary>The Android app</summary>
+            <div className="if-a">
+        <p>
+          The app shows the site, plus a few things that only work on a phone. Each is off until you turn it on.
+        </p>
+        <p>
+          <b>Phone scrobbling</b> uses Android&apos;s notification access only to see what music apps are playing
+          (song, artist, album, length and which app). It never reads the text of your notifications. Each song
+          you play long enough is saved to your account with the time you played it, so Unwrapped and Your
+          listening can count it. Only you can see your plays, and you can delete them from Your data.
+          Songs lots of people play that the archive is missing may be suggested for adding, as a play count
+          only, never who played them.
+        </p>
+        <p>
+          <b>Phone notifications</b> use Google&apos;s Firebase Cloud Messaging: we keep a code for your phone so
+          notifications can reach it, and delete it when you turn them off. <b>Now playing info</b> looks up the
+          song that&apos;s playing in the archive and doesn&apos;t save it. <b>Local Cuts</b> reads and writes only
+          the folders you pick; your music files stay on your phone, and only their titles and artists are looked up.
         </p>
             </div>
           </details>

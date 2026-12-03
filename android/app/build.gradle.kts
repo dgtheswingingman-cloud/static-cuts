@@ -23,6 +23,18 @@ android {
     // fine for installing the APK directly; the Play Store will need its own
     // key, kept as a GitHub secret.
     signingConfigs {
+        // Play Store upload key: only on GitHub (secrets), never in the repo.
+        // Until it's set up, Play builds use the shared key (for testing only;
+        // the Play Store would need the real one).
+        val playStore = System.getenv("PLAY_KEYSTORE_FILE")
+        if (playStore != null && file(playStore).exists()) {
+            create("play") {
+                storeFile = file(playStore)
+                storePassword = System.getenv("PLAY_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PLAY_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("PLAY_KEY_PASSWORD") ?: System.getenv("PLAY_KEYSTORE_PASSWORD")
+            }
+        }
         create("shared") {
             storeFile = file("static-cuts-sideload.keystore")
             storePassword = "static-cuts"
@@ -34,10 +46,29 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("shared")
+            // Signed per version (direct / play) below.
         }
         debug {
             signingConfig = signingConfigs.getByName("shared")
+        }
+    }
+
+    // Two versions of the app (owner, 3 Dec):
+    //   direct: the download from static-cuts.com/mobile; updates itself.
+    //   play:   for the Google Play Store; the store updates it, and premium
+    //           can't be bought inside it (Play's billing rules), so the site
+    //           hides the buy buttons there.
+    flavorDimensions += "store"
+    productFlavors {
+        create("direct") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"direct\"")
+            signingConfig = signingConfigs.getByName("shared")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"play\"")
+            signingConfig = signingConfigs.findByName("play") ?: signingConfigs.getByName("shared")
         }
     }
 
