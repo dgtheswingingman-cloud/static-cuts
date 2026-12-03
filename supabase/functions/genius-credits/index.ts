@@ -132,9 +132,14 @@ Deno.serve(async (req) => {
 
   const { data: paceName } = await db.rpc("sc_genius_pace", { p_secret: secret });
   const paceKey = typeof paceName === "string" && PACES[paceName] ? paceName : "normal";
-  // Normal pace: every 3 minutes (every song gets checked, not just ones
-  // with gaps, so it needs the extra runs).
-  if (paceKey === "normal" && new Date().getUTCMinutes() % 3 !== 0) return json({ ok: true, skipped: "normal pace" });
+  // Normal pace: every 3 minutes. Counted from the last real run (3 Dec:
+  // "minute divisible by 3" met a timer that calls every 2 minutes, so it
+  // only really ran every 6).
+  if (paceKey === "normal") {
+    const { data: last } = await db.from("sc_private_settings").select("value").eq("key", "genius_credits_ran_at").maybeSingle();
+    if (last?.value && Date.now() - Date.parse(last.value) < 170_000) return json({ ok: true, skipped: "normal pace" });
+    await db.from("sc_private_settings").upsert({ key: "genius_credits_ran_at", value: new Date().toISOString() }, { onConflict: "key" });
+  }
   const pace = PACES[paceKey];
   gapMs = pace.gap;
   const started = Date.now();
