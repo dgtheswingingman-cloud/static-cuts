@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useIsOwner } from "../../useIsAdmin";
+import Switch from "../../settings/Switch";
 
 type P = "x" | "instagram" | "tiktok";
 type Status = { ready?: boolean; error?: string | null; last_post_at?: string | null; account?: string | null };
@@ -41,7 +42,7 @@ export default function AutoPost() {
     <section className="soc-auto">
       <div className="soc-auto-head">
         <b>Auto-post</b>
-        <span>On this day at 12:00, song of the day at 17:00, album of the week Mondays 18:30, the roundup on the 1st at 12:30. Posted ones get ticked here.</span>
+        <span>On this day 12:00 · song of the day 17:00 · help wanted Sundays 18:00 · album of the week Mondays 18:30 · roundup on the 1st 12:30.</span>
       </div>
       <div className="soc-auto-rows">
         {(["x", "instagram", "tiktok"] as P[]).map((p) => {
@@ -57,10 +58,7 @@ export default function AutoPost() {
               <span className="soc-auto-name">{NAME[p]}</span>
               <span className={`soc-auto-state${s.error ? " bad" : ready ? " good" : ""}`}>{state}</span>
               {isOwner && p !== "tiktok" && (
-                <button className={`soc-auto-switch${a.on[p] ? " on" : ""}`} disabled={!ready && !a.on[p]}
-                  onClick={() => flip(p, !a.on[p])} aria-pressed={a.on[p]}>
-                  {a.on[p] ? "on" : "off"}
-                </button>
+                <Switch on={a.on[p]} label={`Auto-post to ${NAME[p]}`} disabled={!ready && !a.on[p]} onChange={() => flip(p, !a.on[p])} />
               )}
             </div>
           );

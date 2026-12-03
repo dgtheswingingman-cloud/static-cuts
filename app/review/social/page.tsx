@@ -4,8 +4,11 @@
 // Every day: song of the day (pick one from a shortlist, any day ahead, or
 // leave it to the site) and on this day (three songs, made on the day).
 // Mondays: album of the week (pick from the shortlist, edit the blurb). The
-// 1st: last month's roundup. Pick a day to see its posts: pictures for
-// Instagram, TikTok and X to download, captions to copy, and a tick once posted.
+// 1st: last month's roundup. Sundays: help wanted. Pick a day to see its
+// posts. Posting is automatic (3 Dec redesign): each post says when it goes
+// out and what happened on each platform, its caption can be edited before
+// then, and it can be skipped. Download / copy / mark posted are folded away
+// under "Post it yourself" for platforms that aren't automatic yet.
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
@@ -20,16 +23,16 @@ import { eraHref } from "../../components/AlbumOfWeek";
 import { ModPage, ModButton, ModTag, ModNotice, ModLoading, ModEmpty } from "../../components/Mod";
 import "../../styles/social.css";
 import AutoPost from "./AutoPost";
-import HelpPost from "./HelpPost";
 
 type Platform = "instagram" | "tiktok" | "x";
 type Post = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   id: string; post_date: string; kind: string; track_id: string | null; ref: Record<string, any>;
   captions: Partial<Record<Platform, string>>; posted: Partial<Record<Platform, string>>;
+  time?: string | null; log?: Partial<Record<Platform, { ok: boolean; error: string | null; at: string; fails: number }>>;
 };
 type Aotw = { week_start: string; title: string; artist: string; cover: string | null };
-type Cal = { today: string; posts: Post[]; aotw: Aotw[] };
+type Cal = { today: string; now?: string; auto?: Partial<Record<Platform, boolean>>; posts: Post[]; aotw: Aotw[] };
 type Song = { id: string; title: string; artist: string; artist_id: string; status: string; album: string | null; cover: string | null; photo: string | null;
   leak_date: string | null; release_date: string | null; listeners: number | null; collectors: number; versions: number };
 type Cand = { week_start: string; artist_id: string; artist: string; album_key: string; title: string; year: number | null; cover: string | null;
@@ -37,7 +40,7 @@ type Cand = { week_start: string; artist_id: string; artist: string; album_key: 
 type AotwData = { week_start: string; pick: (Cand & { picked_at: string }) | null; candidates: Cand[] };
 
 const KIND: Record<string, string> = { song_of_day: "Song of the day", on_this_day: "On this day", album_of_week: "Album of the week", monthly: "Monthly roundup", help_wanted: "Help wanted" };
-const ORDER = ["monthly", "album_of_week", "song_of_day", "on_this_day"];
+const ORDER = ["on_this_day", "monthly", "song_of_day", "help_wanted", "album_of_week"]; // the order they go out
 const PLATFORMS: { key: Platform; label: string; f: SocialFormat; limit: number }[] = [
   { key: "instagram", label: "Instagram", f: "ig", limit: 2200 },
   { key: "tiktok", label: "TikTok", f: "tt", limit: 2200 },
@@ -51,7 +54,11 @@ const monthOf = (s: string) => `${s.slice(0, 7)}-01`;
 const addMonths = (m: string, n: number) => { const d = at(m); d.setMonth(d.getMonth() + n, 1); return iso(d); };
 const isMonday = (s: string) => at(s).getDay() === 1;
 const niceDay = (s: string) => at(s).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-const allPosted = (p: Post) => PLATFORMS.every((x) => p.posted[x.key]);
+// Done: skipped, or out on every platform that posts by itself.
+const allPosted = (p: Post, auto: Partial<Record<Platform, boolean>>) => {
+  const on = PLATFORMS.filter((x) => auto[x.key]);
+  return !!p.ref.skipped_at || (on.length > 0 ? on.every((x) => p.posted[x.key]) : Object.keys(p.posted).length > 0);
+};
 
 function title(p: Post) {
   const r = p.ref;
@@ -63,9 +70,10 @@ function title(p: Post) {
 const fileName = (p: Post, f: SocialFormat, n: number) =>
   `static-cuts-${p.post_date}-${p.kind.replace(/_/g, "-")}-${f === "ig" ? "instagram" : f === "tt" ? "tiktok" : "x"}${(SOCIAL_SLIDES[p.kind]?.[f] ?? 1) > 1 ? `-${n}` : ""}.png`;
 
-// One post: pictures, caption and the posted tick for each platform.
-function PostCard({ post, onChange, onError }: { post: Post; onChange: (p: Post) => void; onError: (m: string) => void }) {
-  const [plat, setPlat] = useState<Platform>("instagram");
+// Doing it by hand: pictures to download, caption to copy and the posted
+// tick, for each platform.
+function ManualTools({ post, start, onChange, onError }: { post: Post; start: Platform; onChange: (p: Post) => void; onError: (m: string) => void }) {
+  const [plat, setPlat] = useState<Platform>(start);
   const [text, setText] = useState(post.captions[plat] ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -97,11 +105,7 @@ function PostCard({ post, onChange, onError }: { post: Post; onChange: (p: Post)
   }
 
   return (
-    <div className="soc-post">
-      <div className="soc-head">
-        <ModTag>{KIND[post.kind] ?? post.kind}</ModTag>
-        <span className="soc-title">{post.kind === "song_of_day" ? <Link href={`/song/${post.ref.id}`}>{title(post)}</Link> : title(post)}</span>
-      </div>
+    <div className="soc-manual-body">
       <div className="soc-plats">
         {PLATFORMS.map((x) => (
           <button key={x.key} className={`soc-plat${x.key === plat ? " on" : ""}`} onClick={() => setPlat(x.key)}>
@@ -134,6 +138,105 @@ function PostCard({ post, onChange, onError }: { post: Post; onChange: (p: Post)
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+
+// What happens to a post on one platform, in a few words.
+function platformState(post: Post, pl: Platform, auto: boolean, today: string, now: string): { text: string; tone: "good" | "bad" | "wait" | "off" } {
+  const name = PLATFORMS.find((x) => x.key === pl)!.label;
+  const posted = post.posted[pl];
+  if (posted) return { text: `${name} · posted ${new Date(posted).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`, tone: "good" };
+  if (post.ref.skipped_at) return { text: `${name} · skipped`, tone: "off" };
+  if (!auto) return { text: `${name} · post it yourself`, tone: "off" };
+  const log = post.log?.[pl];
+  if (log && !log.ok) return log.fails >= 3
+    ? { text: `${name} · failed 3 times: ${log.error ?? "unknown error"}`, tone: "bad" }
+    : { text: `${name} · failed, trying again`, tone: "bad" };
+  if (post.post_date < today) return { text: `${name} · didn't go out`, tone: "bad" };
+  if (post.post_date === today && post.time && now >= post.time) return { text: `${name} · going out now`, tone: "wait" };
+  return { text: `${name} · goes out ${post.post_date === today ? "today" : niceDay(post.post_date).split(" ").slice(0, 3).join(" ")} at ${post.time ?? "?"}`, tone: "wait" };
+}
+
+// One post: the picture, when it goes out and what happened, its caption
+// (editable until it's out) and skip.
+function PostCard({ post, auto, today, now, onChange, onError }: {
+  post: Post; auto: Partial<Record<Platform, boolean>>; today: string; now: string; onChange: (p: Post) => void; onError: (m: string) => void;
+}) {
+  const main: Platform = auto.instagram ? "instagram" : auto.x ? "x" : "instagram";
+  const [text, setText] = useState(post.captions[main] ?? "");
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => { setText(post.captions[main] ?? ""); }, [main, post]);
+  const p = PLATFORMS.find((x) => x.key === main)!;
+  const dirty = text !== (post.captions[main] ?? "");
+  const out = !!post.posted[main];
+  const skipped = !!post.ref.skipped_at;
+  const anyPosted = Object.keys(post.posted).length > 0;
+  const n = SOCIAL_SLIDES[post.kind]?.[p.f] ?? 1;
+  const v = encodeURIComponent(`${SOCIAL_SLIDE_VERSION}-${post.track_id ?? ""}-${JSON.stringify(post.ref).length}`);
+  const shown = PLATFORMS.filter((x) => x.key !== "tiktok" || post.posted.tiktok);
+
+  async function save() {
+    setBusy("save");
+    const { error } = await supabase.rpc("admin_social_caption", { p_id: post.id, p_platform: main, p_text: text });
+    setBusy(null);
+    if (error) return onError(error.message);
+    onChange({ ...post, captions: { ...post.captions, [main]: text } });
+  }
+  async function skip(on: boolean) {
+    setBusy("skip");
+    const { error } = await supabase.rpc("admin_social_skip", { p_id: post.id, p_skip: on });
+    setBusy(null);
+    if (error) return onError(error.message);
+    const ref = { ...post.ref };
+    if (on) ref.skipped_at = new Date().toISOString(); else delete ref.skipped_at;
+    onChange({ ...post, ref });
+  }
+
+  return (
+    <div className={`soc-post${skipped ? " skipped" : ""}`}>
+      <div className="soc-head">
+        <ModTag>{KIND[post.kind] ?? post.kind}</ModTag>
+        <span className="soc-title">{post.kind === "song_of_day" ? <Link href={`/song/${post.ref.id}`}>{title(post)}</Link> : title(post)}</span>
+      </div>
+      <ul className="soc-states">
+        {shown.map((x) => {
+          const st = platformState(post, x.key, !!auto[x.key], today, now);
+          return <li key={x.key} className={st.tone}>{st.text}</li>;
+        })}
+      </ul>
+      {post.kind === "help_wanted" && (post.ref.songs ?? []).length > 0 && (
+        <ol className="soc-help-songs">
+          {(post.ref.songs as { id: string; title: string; gap?: string }[]).map((x) => (
+            <li key={x.id}><Link href={`/song/${x.id}`} className="text-link">{x.title}</Link>{x.gap ? <span> · {x.gap}</span> : null}</li>
+          ))}
+        </ol>
+      )}
+      <div className="soc-body">
+        <div className="soc-pics">
+          {Array.from({ length: n }, (_, i) => (
+            <div key={i} className={`soc-pic ${p.f}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/social/slide?id=${post.id}&f=${p.f}&n=${i + 1}&v=${v}`} alt={`${p.label} picture ${i + 1}`} loading="lazy" />
+            </div>
+          ))}
+        </div>
+        <div className="soc-cap">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} readOnly={out} aria-label={`${p.label} caption`} />
+          <div className="soc-cap-bar">
+            <span className={`soc-count${text.length > p.limit ? " over" : ""}`}>{p.label} caption · {text.length} / {p.limit}</span>
+            {dirty && !out && <ModButton kind="approve" busy={busy === "save"} onClick={save}>save caption</ModButton>}
+            {!anyPosted && (skipped
+              ? <ModButton busy={busy === "skip"} onClick={() => skip(false)}>don&apos;t skip</ModButton>
+              : <ModButton kind="dismiss" busy={busy === "skip"} onClick={() => skip(true)}>skip this post</ModButton>)}
+          </div>
+        </div>
+      </div>
+      <details className="soc-manual">
+        <summary>Post it yourself (TikTok{auto.x ? "" : ", X"}, or if auto-posting fails)</summary>
+        <ManualTools post={post} start={auto.x ? "tiktok" : "x"} onChange={onChange} onError={onError} />
+      </details>
     </div>
   );
 }
@@ -293,10 +396,9 @@ function Calendar() {
     || (at(day).getDate() === 1 && !posts.some((p) => p.kind === "monthly")) || (isMonday(day) && weekPick && !posts.some((p) => p.kind === "album_of_week")));
 
   return (
-    <ModPage title="Posts & picks" intro="The month's posts and picks. Song of the day and on this day every day, album of the week on Mondays, last month's roundup on the 1st. Pick a day to choose its song, pick the album, and get the posts.">
+    <ModPage title="Posts & picks" intro="Everything here posts itself. Pick a day to see what goes out and when, choose its song or album, edit a caption or skip a post.">
       {error && <ModNotice kind="error" onClose={() => setError(null)}>{error}</ModNotice>}
       <AutoPost />
-      <HelpPost />
       <div className="soc-month">
         <button className="tab" onClick={() => setMonth(addMonths(month, -1))}>← {at(addMonths(month, -1)).toLocaleDateString("en-GB", { month: "short" })}</button>
         <span className="soc-month-name">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
@@ -312,16 +414,17 @@ function Calendar() {
             const s = list.find((p) => p.kind === "song_of_day");
             const a = isMonday(d) ? aotwBy.get(d) : undefined;
             const other = d.slice(0, 7) !== month.slice(0, 7);
-            const done = list.length > 0 && list.every(allPosted);
+            const done = list.length > 0 && list.every((p) => allPosted(p, cal.auto ?? {}));
             const some = list.some((p) => Object.keys(p.posted).length > 0);
             return (
               <button key={d} role="gridcell" className={`soc-day-cell${d === day ? " sel" : ""}${d === today ? " today" : ""}${other ? " other" : ""}${d < today ? " past" : ""}`}
                 onClick={() => { setDay(d); if (other) setMonth(monthOf(d)); }}>
                 <span className="soc-dn">
                   {at(d).getDate()}
-                  {list.length > 0 && <span className={`soc-dot${done ? " done" : some ? " some" : ""}`} title={done ? "all posted" : some ? "partly posted" : "not posted yet"} />}
+                  {list.length > 0 && <span className={`soc-dot${done ? " done" : some ? " some" : ""}`} title={done ? "all out" : some ? "partly out" : "not out yet"} />}
                 </span>
                 {at(d).getDate() === 1 && <span className="soc-chip roundup">roundup</span>}
+                {list.some((p) => p.kind === "help_wanted") && <span className="soc-chip help">help wanted</span>}
                 {isMonday(d) && <span className={`soc-chip album${a ? "" : " empty"}`}>{a ? a.title : "pick album"}</span>}
                 <span className={`soc-chip song${s ? "" : " empty"}`}>{s ? s.ref.title : d >= today ? "song: auto" : "no song"}</span>
               </button>
@@ -359,7 +462,7 @@ function Calendar() {
           </div></div>}
           {day > today && <div className="soc-count" style={{ margin: "6px 0 12px" }}>Posts for this day are made just after midnight on the day{at(day).getDate() === 1 ? " (the roundup once the month is over)" : ""}.</div>}
 
-          {posts.map((p) => <PostCard key={p.id} post={p} onChange={update} onError={setError} />)}
+          {posts.map((p) => <PostCard key={p.id} post={p} auto={cal.auto ?? {}} today={today} now={cal.now ?? "00:00"} onChange={update} onError={setError} />)}
         </section>
       )}
     </ModPage>
