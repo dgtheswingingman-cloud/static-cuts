@@ -3096,6 +3096,10 @@ body:has(.ms-chat-page) .site-credit { display: none; }
 .st-conn-text { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 180px; }
 .st-conn-text strong { font-size: 1rem; }
 .st-conn-text > span { font-family: var(--font-mono), monospace; font-size: 0.7rem; color: var(--smoke); line-height: 1.45; }
+/* App settings with an on/off switch: the switch stays on the right, like the other settings. */
+.st-conn-toggle { flex-wrap: nowrap; align-items: flex-start; }
+.st-conn-toggle .st-conn-text { min-width: 0; }
+.st-conn-toggle > .st-switch { margin-left: auto; margin-top: 2px; }
 .st-ok { font-family: var(--font-mono), monospace; font-size: 0.78rem; color: var(--green); }
 .st-sub { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-left: 50px; }
 .st-lastfm-form { display: flex; gap: 8px; flex: 0 1 300px; min-width: 0; }
