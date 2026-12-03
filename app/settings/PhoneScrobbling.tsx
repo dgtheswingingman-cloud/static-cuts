@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import Switch from "./Switch";
 
 type AppBridge = {
   version(): string; scrobbleStatus(): string; linkScrobbling(key: string): void;
@@ -94,17 +95,20 @@ export default function PhoneScrobbling() {
   const on = scrobbling && status?.access;
   return (
     <>
-      <div className="st-conn" id="scrobbling">
+      <div className={`st-conn${inApp ? " st-conn-toggle" : ""}`} id="scrobbling">
         <span className="st-logo st-scrobble" aria-hidden="true">▶</span>
         <span className="st-conn-text">
           <strong>{inApp ? "Phone scrobbling" : "Static-Cuts for Android"}</strong>
           {!inApp && <span><b>Android app only.</b> Logs every song you play on your phone (Spotify and local files too) so Unwrapped and Your listening count it all, plus instant notifications, now playing info, a home screen widget, Share to Static-Cuts and automatic Local Cuts.{" "}
             {latest && latest.length > 0 ? <>Your phone is linked: change these in the app.</> : <a className="text-link" href={APK}>Get the app</a>}</span>}
           {inApp && !scrobbling && <span>Log every song you play on this phone, local files included. Android will ask you to give Static-Cuts notification access: that&apos;s how it sees what&apos;s playing (it never reads your notifications).</span>}
-          {inApp && scrobbling && !status?.access && <span>Almost there: turn on notification access for Static-Cuts.</span>}
-          {inApp && on && (
+          {inApp && scrobbling && !status?.access && (
+            <span>Almost there: Static-Cuts needs notification access.{" "}
+              <button type="button" className="inline-link-btn" onClick={() => bridge()?.openAccessSettings()}>Give access</button></span>
+          )}
+          {inApp && on && (status?.nowPlaying || (status && status.queued > 0) || status?.lastError) && (
             <span>
-              On. {status?.nowPlaying ? <>Now playing: {status.nowPlaying}. </> : null}
+              {status?.nowPlaying ? <>Now playing: {status.nowPlaying}. </> : null}
               {status && status.queued > 0 ? <>{status.queued} waiting to send. </> : null}
               {status?.lastError ? <>{status.lastError}</> : null}
             </span>
@@ -116,39 +120,28 @@ export default function PhoneScrobbling() {
             </span>
           )}
         </span>
-        {inApp && (
-          <span className="st-lastfm-form">
-            {!scrobbling && <button className="st-btn" onClick={scrobbleOn}>Turn on</button>}
-            {scrobbling && !status?.access && <button className="st-btn" onClick={() => bridge()?.openAccessSettings()}>Give access</button>}
-            {scrobbling && <button className="st-btn" onClick={scrobbleOff}>Turn off</button>}
-          </span>
-        )}
+        {inApp && <Switch on={scrobbling} label="Phone scrobbling" onChange={() => (scrobbling ? scrobbleOff() : scrobbleOn())} />}
       </div>
 
       {inApp && newApp && (
         <>
-          <div className="st-conn" id="phone-notifications">
+          <div className="st-conn st-conn-toggle" id="phone-notifications">
             <span className="st-logo st-scrobble" aria-hidden="true">●</span>
             <span className="st-conn-text">
               <strong>Phone notifications</strong>
               <span>Your phone buzzes for what the bell shows: new leaks, snippets and releases from artists you follow, messages and more.
-                {status?.notify && status.notifyAllowed === false && <> Android has them switched off for Static-Cuts: tap Turn on again to allow them.</>}</span>
+                {status?.notify && status.notifyAllowed === false && <> Android has them switched off for Static-Cuts: switch this off and on again to allow them.</>}</span>
             </span>
-            <span className="st-lastfm-form">
-              <button className="st-btn" onClick={() => toggle("notify", !(status?.notify && status.notifyAllowed !== false))}>
-                {status?.notify && status.notifyAllowed !== false ? "Turn off" : "Turn on"}
-              </button>
-            </span>
+            <Switch on={!!(status?.notify && status.notifyAllowed !== false)} label="Phone notifications"
+              onChange={() => toggle("notify", !(status?.notify && status.notifyAllowed !== false))} />
           </div>
-          <div className="st-conn" id="now-playing">
+          <div className="st-conn st-conn-toggle" id="now-playing">
             <span className="st-logo st-scrobble" aria-hidden="true">♪</span>
             <span className="st-conn-text">
               <strong>Now playing info</strong>
               <span>While a song plays, a quiet notification shows it in the archive, like &ldquo;Leaked 2019 · 3 other versions&rdquo;. Tap it to open the song.</span>
             </span>
-            <span className="st-lastfm-form">
-              <button className="st-btn" onClick={() => toggle("nowInfo", !status?.nowInfo)}>{status?.nowInfo ? "Turn off" : "Turn on"}</button>
-            </span>
+            <Switch on={!!status?.nowInfo} label="Now playing info" onChange={() => toggle("nowInfo", !status?.nowInfo)} />
           </div>
           <div className="st-conn">
             <span className="st-logo st-scrobble" aria-hidden="true">▦</span>
