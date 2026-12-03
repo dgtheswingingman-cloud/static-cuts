@@ -15,10 +15,25 @@ export default function YourData() {
   const [resetWord, setResetWord] = useState("");
   const [backup, setBackup] = useState<{ n: number; until: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Plays logged by the Android app (phone scrobbling).
+  const [plays, setPlays] = useState(0);
+  const [sure, setSure] = useState(false);
 
   useEffect(() => {
     supabase.rpc("rpc_my_collection_backup").then(({ data }) => setBackup((data as { n: number; until: string } | null) ?? null));
+    supabase.from("plays").select("id", { count: "exact", head: true }).then(({ count }) => setPlays(count ?? 0));
   }, []);
+
+  async function deletePlays() {
+    if (!sure) { setSure(true); return; }
+    setBusy(true); setError(null);
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error: e } = await supabase.from("plays").delete().eq("user_id", user?.id ?? "");
+    setBusy(false); setSure(false);
+    if (e) { setError(e.message); return; }
+    setPlays(0);
+    setMsg("Your phone plays are deleted.");
+  }
 
   async function reset() {
     setBusy(true); setError(null); setMsg(null);
@@ -107,6 +122,16 @@ export default function YourData() {
         </div>
       )}
       {msg && <div className="st-msg">{msg}</div>}
+      {plays > 0 && (
+        <button className="st-link-row" disabled={busy} onClick={deletePlays}>
+          <span className="st-icon" aria-hidden="true">▶</span>
+          <span className="st-row-text">
+            <span>{sure ? `Tap again to delete ${plays.toLocaleString("en-GB")} plays` : "Delete my phone plays"}</span>
+            <small>The {plays.toLocaleString("en-GB")} songs the Android app logged from your phone. This can&apos;t be undone.</small>
+          </span>
+          <span className="hf-chev" aria-hidden="true">›</span>
+        </button>
+      )}
       {!deleting ? (
         <button className="st-link-row st-danger" onClick={() => setDeleting(true)}>
           <span className="st-icon">{Bin}</span>

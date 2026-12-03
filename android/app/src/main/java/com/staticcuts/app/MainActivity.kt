@@ -42,7 +42,9 @@ class MainActivity : Activity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            userAgentString = "$userAgentString StaticCutsApp/Android/${BuildConfig.VERSION_NAME}"
+            // "StaticCutsApp/Android-Play" in the Play Store version: the site
+            // hides buying premium there.
+            userAgentString = "$userAgentString StaticCutsApp/" + (if (BuildConfig.STORE == "play") "Android-Play/" else "Android/") + BuildConfig.VERSION_NAME
         }
         web.addJavascriptInterface(Bridge(this), "StaticCutsApp")
         web.webViewClient = object : WebViewClient() {
@@ -104,7 +106,8 @@ class MainActivity : Activity() {
         PlayQueue.flush(this)
         SyncJob.schedule(this)
         Push.sync(this)
-        if (savedInstanceState == null) Updater.check(this)
+        // The Play Store updates its own version.
+        if (savedInstanceState == null && BuildConfig.STORE == "direct") Updater.check(this)
     }
 
     private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null)
