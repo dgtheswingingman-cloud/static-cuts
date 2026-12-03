@@ -2,6 +2,8 @@ package com.staticcuts.app
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
+import android.os.Environment
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -128,6 +130,36 @@ object LocalFolders {
     // Fixing a song where it is: the tidied file (sent in pieces) replaces
     // the original, under its clean name, in the same folder. Answers
     // {"rel", "size"} for the new file, or {"error"}.
+    // Android's own list of music (what Spotify and other players read) skips
+    // hidden files, and a fixed song starts under a hidden ".sc-" name. So
+    // each fixed song is pointed out to Android by its real path (3 Dec: after
+    // Spotify's cache was cleared it found no songs at all).
+    private fun realPath(uri: Uri): String? = try {
+        val id = DocumentsContract.getDocumentId(uri)
+        val vol = id.substringBefore(':'); val rest = id.substringAfter(':', "")
+        when {
+            vol.equals("primary", true) -> File(Environment.getExternalStorageDirectory(), rest).path
+            vol.isNotEmpty() && !vol.contains('/') -> "/storage/$vol/$rest"
+            else -> null
+        }
+    } catch (_: Exception) { null }
+
+    fun scan(ctx: Context, uris: List<Uri>) {
+        val paths = uris.mapNotNull { realPath(it) }.distinct()
+        if (paths.isEmpty()) return
+        try { MediaScannerConnection.scanFile(ctx.applicationContext, paths.toTypedArray(), null, null) } catch (_: Exception) {}
+    }
+
+    // Once per app version that needs it: every song in the music folder,
+    // so songs fixed before this was added show up in Spotify again.
+    fun scanAllOnce(ctx: Context) {
+        val p = prefs(ctx)
+        if (p.getInt("scannedVersion", 0) >= 1 || tree(ctx, "watch") == null) return
+        val all = try { list(ctx).values.map { it.uri } } catch (_: Exception) { return }
+        for (chunk in all.chunked(200)) scan(ctx, chunk)
+        p.edit().putInt("scannedVersion", 1).apply()
+    }
+
     fun replacePart(ctx: Context, rel: String, newName: String, bytes: ByteArray, first: Boolean, last: Boolean): String {
         val t = temp(ctx, "replace:$rel")
         try {
@@ -158,6 +190,8 @@ object LocalFolders {
             }
             val dir = rel.substringBeforeLast('/', "")
             val newRel = if (dir.isEmpty()) finalName else "$dir/$finalName"
+            // Tell Android: the old song is gone, the fixed one is here.
+            scan(ctx, listOf(named ?: fresh, old.uri))
             val size = t.length()
             // Not "new" next time the folder is checked.
             synchronized(lock) {
