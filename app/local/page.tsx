@@ -570,6 +570,7 @@ export default function LocalCutsPage() {
       if (error) problem = error.message; else added += (data as { suggested: number }).suggested;
     }
     setDone(formatted.length);
+    runShared.current += details + added + covers;
     setSent({ details, songs: added, covers, problem });
   }
 
@@ -775,8 +776,12 @@ export default function LocalCutsPage() {
   // Phone app: fix songs where they are, or make tidy copies (owner, 2 Dec).
   // "Fix them where they are": the Android app, and the Windows app since 3 Dec.
   const replaceMode = folders?.mode === "replace";
+  // One way of working (3 Dec): songs are fixed where they are, so Spotify
+  // shows one tidy copy of each. Only older desktop apps still make copies.
+  useEffect(() => {
+    if (folders && folders.mode !== "replace" && inPlace.can()) inPlace.setMode("replace").then(setFolders).catch(() => {});
+  }, [folders]);
   const deskReady = !!folders?.watch && (replaceMode || !!folders?.library);
-  const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
   const queue = useRef<string[]>([]);
   // This run's songs (for the phone's progress notification): how many were
@@ -793,6 +798,11 @@ export default function LocalCutsPage() {
   const runFixed = useRef(0);
   const runFailed = useRef(0);
   const runSkipped = useRef(0);
+  const runShared = useRef(0);  // details, songs and covers sent to the archive this run
+  // The one progress bar (3 Dec: "link the folder, press go, it tells you when it's done").
+  const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
+  const [lastRun, setLastRun] = useState<string | null>(null);
+  const [showChanges, setShowChanges] = useState(false);
   const runSame = useRef(0);    // fixing: already had everything
   const runMissing = useRef(0); // fixing: not on the site, left as it was
   // A file that already says exactly what the archive would write (title,
@@ -856,9 +866,8 @@ export default function LocalCutsPage() {
   // (and its sub-folders). Songs tidied before are skipped unless `again`.
   const again = useRef(false);
   const [deskMsg, setDeskMsg] = useState<string | null>(null);
-  const [offerAgain, setOfferAgain] = useState(false);
   async function tidyExisting(redo = false) {
-    setDeskErr(null); setOfferAgain(false);
+    setDeskErr(null);
     setDeskMsg("Looking through the folder…");
     try {
       const rels = await desktop.list();
@@ -876,6 +885,7 @@ export default function LocalCutsPage() {
     working.current = true;
     const title = replaceMode ? "Fixing your songs" : "Tidying your songs";
     phoneWork.start(title, runDone.current, runTotal.current);
+    setProg({ done: runDone.current, total: runTotal.current });
     try {
       // Batch after batch until nothing's waiting (songs that arrive
       // meanwhile join in), so it's one job with one ending.
@@ -884,6 +894,7 @@ export default function LocalCutsPage() {
         await tidyBatch();
         runDone.current += Math.max(0, before - queue.current.length);
         phoneWork.progress(title, runDone.current, runTotal.current);
+        setProg({ done: runDone.current, total: runTotal.current });
         // Keep the summary line current, including batches with nothing to change.
         if (queue.current.length > 0) carryOn(replaceMode ? "Fixed" : "Tidied", runDone.current);
       } while (queue.current.length > 0);
@@ -897,6 +908,7 @@ export default function LocalCutsPage() {
       if (queue.current.length === 0) {
         // All done: the phone can sleep again, and the next run starts fresh.
         openRun(false);
+        setProg(null);
         phoneWork.stop();
         runTotal.current = 0;
         runDone.current = 0;
@@ -907,6 +919,7 @@ export default function LocalCutsPage() {
         runSkipped.current = 0;
         runSame.current = 0;
         runMissing.current = 0;
+        runShared.current = 0;
       }
       setTick((t) => t + 1);
     }
@@ -938,6 +951,8 @@ export default function LocalCutsPage() {
   }
   // The phone's notification follows the batch as it goes.
   useEffect(() => {
+    if (working.current && runTotal.current > 0 && stage === "saving")
+      setProg({ done: Math.min(runTotal.current, runDone.current + done), total: runTotal.current });
     if (working.current && runTotal.current > 0 && (stage === "saving" || stage === "reading" || stage === "matching"))
       phoneWork.progress(replaceMode ? "Fixing your songs" : "Tidying your songs",
         Math.min(runTotal.current, runDone.current + (stage === "saving" ? done : 0)), runTotal.current);
@@ -964,19 +979,15 @@ export default function LocalCutsPage() {
     if (queue.current.length === 0) again.current = false;
     if (files.length === 0) {
       if (queue.current.length > 0) return; // more batches to come
-      if (runFixed.current + runFailed.current + runSame.current + runMissing.current > 0) { finish(); return; }
-      if (skipped > 0) {
-        setDeskMsg(replaceMode
-          ? `All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? "" : "s"} already had everything.`
-          : `All ${skipped.toLocaleString("en-GB")} song${skipped === 1 ? " was" : "s were"} already tidied before. They're in the "Static-Cuts" folder inside your library folder.`);
-        setOfferAgain(true);
-      } else {
+      if (runFixed.current + runFailed.current + runSame.current + runMissing.current + runSkipped.current > 0) { finish(); return; }
+      {
         setDeskMsg("Those files couldn't be read (moved, deleted or still in use).");
       }
       return;
     }
     const p = await run(files);
-    if (!p) { setDeskMsg(null); return; }
+    // Couldn't start (shouldn't happen mid-run): put them back for the next go.
+    if (!p) { queue.current.unshift(...rels); setQueued(queue.current.length); throw new Error("the page was busy"); }
     if (p && replaceMode) {
       // Fixed where they are: each tidied file replaces its original.
       const cache = new Map<string, NewTags["cover"]>();
@@ -1040,6 +1051,7 @@ export default function LocalCutsPage() {
       ok ? `${f(ok)} already had everything` : null,
       runMissing.current ? `${f(runMissing.current)} not on the site yet (left as they were)` : null,
       runFailed.current ? `${f(runFailed.current)} couldn't be saved` : null,
+      runShared.current ? `${f(runShared.current)} details sent to improve Static-Cuts` : null,
     ].filter(Boolean).join(", ");
   }
   // The end of a run: one message, one notification, the whole run's tiles.
@@ -1050,12 +1062,13 @@ export default function LocalCutsPage() {
     const when = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const all = summary(replaceMode ? "Fixed" : "Tidied");
     const line = `${when}: ${all.charAt(0).toUpperCase()}${all.slice(1)}`;
-    setDeskLog((l) => [line, ...l].slice(0, 30));
     if (runPlan.current.length) setPlan(runPlan.current);
     setSaved(replaceMode
       ? `${line}. What changed is listed in the "Static-Cuts changes" folder.`
       : `${line}. They're in the "Static-Cuts" folder inside your library folder.`);
-    setDeskMsg(`${line}.`);
+    setDeskMsg(null);
+    setLastRun(`${line}.`);
+    setShowChanges(false);
     setStage("saved");
   }
   useEffect(() => {
@@ -1162,41 +1175,46 @@ export default function LocalCutsPage() {
               <button className="lc-second" disabled={busy} onClick={() => desktop.installUpdate().catch((e) => setDeskErr(String(e)))}>Restart to update</button>
             </div>
           )}
-          <div className="lc-desk-title">Automatic tidying</div>
-          <div className="lc-desk-row">
-            <b>{replaceMode ? "Your music folder" : "1. Where new music arrives"}</b><span>{folders?.watch ?? "Choose the folder songs land in, e.g. your Downloads"}</span>
-            <button className="lc-second" disabled={busy} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose"}</button>
+          <div className="lc-desk-title">Your music folder</div>
+          <div className="lc-desk-row lc-one">
+            <span>{folders?.watch ?? "Pick the folder Spotify uses for your local files."}</span>
+            <button className="lc-second" disabled={busy || !!prog} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose folder"}</button>
           </div>
-          {inPlace.can() && (
-            <div className="lc-mode" role="radiogroup" aria-label="What to do with new songs">
-              <label className={!replaceMode ? "on" : ""}>
-                <input type="radio" name="lc-mode" checked={!replaceMode} disabled={busy}
-                  onChange={async () => { try { setFolders(await inPlace.setMode("copy")); } catch (e) { setDeskErr(String(e)); } }} />
-                <span><b>Make a tidy copy</b>Your originals stay exactly as they are; tidy copies go in a &ldquo;Static-Cuts&rdquo; folder in folder 2.</span>
-              </label>
-              <label className={replaceMode ? "on" : ""}>
-                <input type="radio" name="lc-mode" checked={replaceMode} disabled={busy}
-                  onChange={async () => { try { setFolders(await inPlace.setMode("replace")); } catch (e) { setDeskErr(String(e)); } }} />
-                <span><b>Fix them where they are</b>Each song is replaced by its tidied version and renamed, so there are no doubles in Spotify. A list of what changed is kept in a &ldquo;Static-Cuts changes&rdquo; folder.</span>
-              </label>
+          {/* Older desktop apps can't fix songs in place: they still make tidy copies. */}
+          {!inPlace.can() && <div className="lc-desk-row">
+            <b>Where the tidy copies go</b><span>{folders?.library ?? "Choose a different folder, e.g. a new \"Music library\" folder"}</span>
+            <button className="lc-second" disabled={busy || !!prog} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
+          </div>}
+
+          {!premium ? (
+            <p className="lc-desk-status">Local Cuts in the app is part of premium. <Link className="text-link" href="/premium">Go premium →</Link></p>
+          ) : prog ? (
+            <div className="lc-run">
+              <div className="lc-run-head"><b>Working through your songs</b><span>{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</span></div>
+              <div className="lc-bar"><span style={{ width: `${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%` }} /></div>
+              <p>{onPhone ? "You can leave this screen or lock your phone. " : ""}If it gets stopped, it picks up where it left off next time the app is open.</p>
+            </div>
+          ) : (
+            <>
+              <button className="lc-save lc-go" disabled={!deskReady || busy} onClick={() => { setLastRun(null); tidyExisting(false); }}>Go</button>
+              <p className="lc-desk-status">
+                {!deskReady
+                  ? "Choose your music folder first."
+                  : "Go works through every song in the folder and gives it the right title, artist, album, cover and file name from Static-Cuts. Songs that already have everything are left alone. Anything your files know that Static-Cuts doesn't is sent to improve it. New songs you add are done automatically."}
+              </p>
+            </>
+          )}
+
+          {lastRun && !prog && (
+            <div className="lc-run lc-run-done">
+              <b>Done</b>
+              <p>{lastRun}</p>
+              {plan.length > 0 && <button className="inline-link-btn" onClick={() => setShowChanges((v) => !v)}>{showChanges ? "Hide what changed" : "See what changed"}</button>}
             </div>
           )}
-          {!replaceMode && <div className="lc-desk-row">
-            <b>2. Where the tidy copies go</b><span>{folders?.library ?? (onPhone ? "Choose a different folder, e.g. your Music folder" : "Choose a different folder, e.g. a new \"Music library\" folder")}</span>
-            <button className="lc-second" disabled={busy} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
-          </div>}
-          <p className="lc-desk-status">
-            {!premium ? <>The desktop app&apos;s folder watching is part of premium. <Link className="text-link" href="/premium">Go premium →</Link></>
-              : replaceMode && !folders?.watch ? <>Once it&apos;s chosen, every new song that arrives there is fixed where it is: the right title, artist, album, cover and name.</>
-              : !deskReady ? <>Once both are chosen, every new song that arrives in folder 1 gets a tidied copy in a &ldquo;Static-Cuts&rdquo; folder inside folder 2, automatically. The original stays where it is, untouched.</>
-              : busy ? <>Tidying new songs…</>
-              : queued ? <>{queued} song{queued === 1 ? "" : "s"} waiting…</>
-              : onPhone ? <>Watching for new songs: they&apos;re tidied while the app is open, and whenever you open it (you&apos;ll get a notification when there are new ones). In Spotify, turn on Settings → Local files → Show audio files from this device.</>
-              : <>Watching for new songs. Closing this window keeps it running in the tray.</>}
-          </p>
-          {premium && deskReady && (
-            <button className="lc-second" disabled={busy} onClick={() => tidyExisting(false)}>{replaceMode ? "Fix what's already in the folder" : "Tidy what's already in the folder"}</button>
-          )}
+          {deskMsg && !prog && !lastRun && <p className="lc-desk-msg">{deskMsg}</p>}
+          {deskErr && <p className="lc-desk-err">{deskErr}</p>}
+          {onPhone && <p className="lc-desk-ver">In Spotify, turn on Settings → Local files → Show audio files from this device.</p>}
           {!onPhone && <div className="lc-share">
             <span><b>Start with Windows</b>: open quietly in the tray when your computer starts, so new music is always tidied.</span>
             <Switch on={autostart} label="Start with Windows"
@@ -1207,14 +1225,6 @@ export default function LocalCutsPage() {
             <button className="inline-link-btn" disabled={checking} onClick={checkForUpdate}>{checking ? "Checking…" : "Check for updates"}</button>
             {updMsg && <> · {updMsg}{/static-cuts\.com\/desktop/.test(updMsg) && <> <Link className="text-link" href="/desktop">Get it</Link></>}</>}
           </p>}
-          {deskMsg && (
-            <p className="lc-desk-msg">
-              {deskMsg}
-              {offerAgain && !busy && <> <button className="inline-link-btn" onClick={() => tidyExisting(true)}>Tidy them again</button></>}
-            </p>
-          )}
-          {deskErr && <p className="lc-desk-err">{deskErr}</p>}
-          {deskLog.length > 0 && <ul className="lc-desk-log">{deskLog.map((l, i) => <li key={i}>{l}</li>)}</ul>}
           {isRealAdmin && !onPhone && (
             <p className="lc-desk-nix">NIX on this PC (free AI for NIX&apos;s jobs): switch on Admin mode, then <Link className="text-link" href="/control?tab=nix&view=ai">Control room → NIX</Link>. Once it&apos;s on it keeps running with Admin mode off.</p>
           )}
@@ -1253,7 +1263,7 @@ export default function LocalCutsPage() {
       )}
       {note && <div className="lc-note-box warn"><span className="lc-sl" style={{ color: "#F5B841" }}>//</span><span>{note}</span></div>}
 
-      {stage === "idle" && (
+      {stage === "idle" && !desk && (
         <>
           <h2 className="lc-h">How it works</h2>
           <div className="lc-how">
@@ -1274,7 +1284,7 @@ export default function LocalCutsPage() {
       )}
 
       {/* ------------------------------------------------------------- working */}
-      {busy && stage !== "saving" && (
+      {busy && stage !== "saving" && !prog && (
         <section className="lc-box lc-work">
           <div className="lc-work-head">
             <h2 className="lc-h in">Processing your folder</h2>
@@ -1295,7 +1305,7 @@ export default function LocalCutsPage() {
           </div>
         </section>
       )}
-      {stage === "saving" && (
+      {stage === "saving" && !prog && (
         <section className="lc-box lc-work">
           <div className="lc-work-head">
             <h2 className="lc-h in">{replaceMode ? "Fixing your songs" : "Saving your tidy copy"}</h2>
@@ -1311,7 +1321,7 @@ export default function LocalCutsPage() {
       )}
 
       {/* ------------------------------------------------------------- results */}
-      {results && (
+      {results && (!desk || showChanges) && (
         <>
           {stage === "saved" && saved && (
             <section className={`lc-box lc-saved ${saved.startsWith("Saving stopped") ? "bad" : ""}`}>

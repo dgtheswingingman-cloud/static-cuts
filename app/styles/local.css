@@ -165,3 +165,16 @@
 .lc-mode input { margin-top: 3px; accent-color: var(--accent); }
 .lc-mode span { display: flex; flex-direction: column; gap: 3px; font-family: var(--font-mono), monospace; font-size: 0.72rem; color: var(--smoke); line-height: 1.45; }
 .lc-mode b { font-family: inherit; font-size: 0.86rem; color: var(--bone); }
+
+/* One folder, one Go button, one progress bar (3 Dec). */
+.lc-desk-row.lc-one { grid-template-columns: minmax(0, 1fr) auto; }
+.lc-go { flex: none; width: 100%; margin: 16px 0 0; }
+.lc-run { margin: 16px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.lc-run-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-family: var(--font-mono), monospace; font-size: 0.8rem; color: var(--bone); }
+.lc-run-head span { font-family: var(--font-anton), sans-serif; font-style: italic; font-size: 1.3rem; }
+.lc-run-head small { font-size: 0.8rem; color: var(--smoke); }
+.lc-run p { margin: 0; font-family: var(--font-mono), monospace; font-size: 0.76rem; line-height: 1.55; color: var(--smoke); }
+.lc-run-done { padding: 14px 16px; border: 1.5px solid #22C55E; border-radius: 8px; }
+.lc-run-done b { font-family: var(--font-anton), sans-serif; font-style: italic; text-transform: uppercase; font-size: 1.3rem; color: #22C55E; }
+.lc-run-done p { color: var(--bone); }
+.lc-run-done .inline-link-btn { align-self: flex-start; font-family: var(--font-mono), monospace; font-size: 0.76rem; }
