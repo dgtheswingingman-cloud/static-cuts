@@ -7,17 +7,18 @@ import Switch from "../settings/Switch";
 //   1. every file's details are read on your computer (nothing uploaded)
 //   2. each is matched to its song in the archive; Claude looks at the ones
 //      that don't match cleanly (premium)
-//   3. files that are already well formatted (title, artist and cover art)
-//      are kept as they are, and what they know that the archive doesn't is
-//      sent to the archive as suggestions (reviewed before anything changes)
-//   4. the rest get their details rewritten from the archive: title with
+//   3. what well-tagged files know that the archive doesn't is sent to the
+//      archive as suggestions (reviewed before anything changes)
+//   4. every song the archive has gets its details from the archive, even if
+//      it was well tagged (3 Dec: "songs should still be compared to the
+//      archive and updated if the info doesn't match"); songs that already
+//      match exactly are left alone. Details:  title with
 //      features, artist, album (or "Unreleased <year>"), year, track number,
 //      cover art (600×600, shared across an unreleased year), the song's Static-Cuts code (hidden; next time the file
 //      matches exactly, straight away), and a clean name
 //   5. a tidy "Static-Cuts" folder (Artist / Album), written straight into a
 //      folder you pick (Chrome, Edge, Opera) or as one zip
-// Files kept as they are still get the song's code added (nothing else
-// changes). Originals are never touched and the music itself never leaves the
+// Well-tagged songs that aren't on the site keep their own details. Originals are never touched and the music itself never leaves the
 // computer. Step 3 ("help the archive") sends details and cover art from
 // well-tagged files for review, and can be switched off. Before saving you
 // can check every file, undo any of Claude's guesses and keep any file as it
@@ -734,7 +735,7 @@ export default function LocalCutsPage() {
   }
   function changesCsv(list: Out[] = plan) {
     const q = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
-    const what = { tidied: "details from the archive", kept: "already well formatted: kept as it was", claude: "not on the site: tidied by Claude", unsorted: "couldn't be identified: kept as it was", asis: "you chose to keep it as it was" };
+    const what = { tidied: "details from the archive", kept: "not on the site, well tagged: kept its own details", claude: "not on the site: tidied by Claude", unsorted: "couldn't be identified: kept as it was", asis: "you chose to keep it as it was" };
     return new Blob([["original file,new file,what happened,title,artist,album",
       ...list.map((o) => [pathOf(o.song.file), o.path, o.byFolder ? "not on the site: named from its artist folder" : what[o.kind], o.tags?.title ?? o.song.title, o.tags?.artist ?? o.song.artist, o.tags?.album ?? o.song.album].map(q).join(","))].join("\n")], { type: "text/csv" });
   }
@@ -1360,7 +1361,7 @@ export default function LocalCutsPage() {
 
           <div className="lc-tiles">
             <div className="lc-tile" style={{ "--c": "#22C55E" } as React.CSSProperties}><span>Tidied from the archive</span><b>{count("tidied").toLocaleString("en-GB")}</b></div>
-            <div className="lc-tile" style={{ "--c": "#22D3EE" } as React.CSSProperties}><span>Already well formatted</span><b>{count("kept").toLocaleString("en-GB")}</b></div>
+            <div className="lc-tile" style={{ "--c": "#22D3EE" } as React.CSSProperties}><span>Not on the site (kept their details)</span><b>{count("kept").toLocaleString("en-GB")}</b></div>
             <div className="lc-tile" style={{ "--c": "#8B7CF6" } as React.CSSProperties}><span>Not on the site (tidied)</span><b>{count("claude").toLocaleString("en-GB")}</b></div>
             <div className="lc-tile" style={{ "--c": "#F5B841" } as React.CSSProperties}><span>Couldn&apos;t be identified</span><b>{unsorted.length.toLocaleString("en-GB")}</b></div>
           </div>
@@ -1502,7 +1503,8 @@ export default function LocalCutsPage() {
       {!busy && (
         <p className="lc-small lc-foot">
           Local Cuts fixes the title (with features), artist, album (or &ldquo;Unreleased 2019&rdquo; and so on), year, track number and cover art,
-          and sorts everything into Artist / Album folders. Files that are already well formatted are kept as they are.
+          and sorts everything into Artist / Album folders. Every song is checked against Static-Cuts and updated wherever its details don&apos;t match;
+          songs that already match exactly are left alone. Songs that aren&apos;t on Static-Cuts yet keep their own details.
         </p>
       )}
     </div>
