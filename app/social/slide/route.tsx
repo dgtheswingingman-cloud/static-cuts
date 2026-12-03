@@ -313,7 +313,7 @@ async function MonthlySlide({ m, n, f, w, h }: { m: Monthly; n: number; f: Fmt; 
           </div>
           <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
             <div style={{ display: "flex", fontWeight: 700, fontSize: 24, letterSpacing: 3, color: "#8A8A8A", marginBottom: 12 }}>BIGGEST LEAKS</div>
-            {top.map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.artist} color={RED} cover={s.cover} />)}
+            {top.map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.gap ? s.gap.toUpperCase() : s.artist} color={RED} cover={s.cover} />)}
           </div>
         </div>
       </Frame>
@@ -361,20 +361,20 @@ async function MonthlySlide({ m, n, f, w, h }: { m: Monthly; n: number; f: Fmt; 
 
 // Help wanted (Sundays, once the owner approves it): leaked songs with no
 // leak date, asking fans who know to fill it in.
-async function HelpSlide({ songs, f, w, h }: { songs: ListSong[]; f: Fmt; w: number; h: number }): Promise<ReactNode> {
+async function HelpSlide({ songs, artist, f, w, h }: { songs: (ListSong & { gap?: string })[]; artist?: string; f: Fmt; w: number; h: number }): Promise<ReactNode> {
   const list = await withCovers(songs, 5);
   const x = f === "x";
   return (
-    <Frame file="HELP_WANTED" page="LEAK_DATES" w={w} h={h}>
+    <Frame file="HELP_WANTED" page="FILL_THE_GAPS" w={w} h={h}>
       <div style={{ display: "flex", flexDirection: "column", marginTop: x ? 10 : 40 }}>
         <div style={{ display: "flex" }}><Tag color={ACCENT}>HELP WANTED</Tag></div>
-        <div style={{ display: "flex", fontFamily: POSTER, fontSize: x ? 96 : 120, lineHeight: 0.9, marginTop: 18, marginBottom: x ? 18 : 28, ...glitch(5) }}>WHEN DID THESE LEAK?</div>
-        {list.slice(0, x ? 3 : 5).map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.artist} color={RED} cover={s.cover} />)}
+        <div style={{ display: "flex", fontFamily: POSTER, fontSize: x ? 96 : 120, lineHeight: 0.9, marginTop: 18, marginBottom: x ? 18 : 28, ...glitch(5) }}>{artist ? `KNOW YOUR ${artist.toUpperCase()}?` : "WHEN DID THESE LEAK?"}</div>
+        {list.slice(0, x ? 3 : 5).map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.gap ? s.gap.toUpperCase() : s.artist} color={RED} cover={s.cover} />)}
       </div>
       <Spacer />
       <div style={{ display: "flex", marginBottom: 26 }}>
         <div style={{ display: "flex", fontWeight: 700, background: ACCENT, color: "#070707", fontSize: 26, padding: "12px 22px", letterSpacing: 2 }}>
-          KNOW THE DATE? &gt; STATIC-CUTS.COM/HELP
+          {artist ? "KNOW THE ANSWER?" : "KNOW THE DATE?"} &gt; STATIC-CUTS.COM/HELP
         </div>
       </div>
     </Frame>
@@ -411,8 +411,8 @@ export async function GET(req: Request) {
     return new ImageResponse(<AotwSlide a={{ ...a, cover: await safeImage(a.cover) }} n={n} f={f} w={w} h={h} />, opts);
   }
   if (post.kind === "help_wanted") {
-    const r = post.ref as { songs?: ListSong[] };
-    return new ImageResponse(await HelpSlide({ songs: r.songs ?? [], f, w, h }) as ReactElement, opts);
+    const r = post.ref as { songs?: (ListSong & { gap?: string })[]; artist?: string };
+    return new ImageResponse(await HelpSlide({ songs: r.songs ?? [], artist: r.artist, f, w, h }) as ReactElement, opts);
   }
   const m = post.ref as unknown as Monthly;
   return new ImageResponse(await MonthlySlide({ m, n, f, w, h }) as ReactElement, opts);

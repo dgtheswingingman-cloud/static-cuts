@@ -7,6 +7,7 @@
 //              and NIX applies it to new suggestions (undoable)
 
 import { useEffect, useState } from "react";
+import Switch from "../settings/Switch";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { useIsOwner } from "../useIsAdmin";
@@ -88,7 +89,7 @@ export default function Learning() {
           </div>
           {isOwner && (
             <div className="nix-actions">
-              <button className="st-btn" disabled={busy === r.id} onClick={() => setRule(r.id, "on")}>Turn on</button>
+              <button className="st-btn" disabled={busy === r.id} onClick={() => setRule(r.id, "on")}>Use this rule</button>
               <button className="st-btn" disabled={busy === r.id} onClick={() => setRule(r.id, "no")}>No</button>
             </div>
           )}
@@ -105,7 +106,7 @@ export default function Learning() {
                 <div className="review-row-meta"><span>applied to {r.applied} so far (undoable on <Link href="/admin/batches" className="text-link">Undo</Link>)</span></div>
               </div>
               {isOwner && (
-                <button className="st-btn" disabled={busy === r.id} onClick={() => setRule(r.id, "suggested")}>Turn off</button>
+                <Switch on label="Rule on" disabled={busy === r.id} onChange={() => setRule(r.id, "suggested")} />
               )}
             </div>
           ))}
