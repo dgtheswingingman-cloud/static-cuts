@@ -17,6 +17,7 @@ export type FileDetails = {
   featuring: string | null; // from the artist field and the title
   producers: string | null; // from producer credits, or "(prod. X)" in the title or comment
   hasCover: boolean;
+  standInCover: boolean;    // only a picture Static-Cuts made (title card or artist photo)
 };
 export type Cover = { mime: string; data: Uint8Array };
 
@@ -38,6 +39,7 @@ function syncsafe(b: Uint8Array, p: number) { return (b[p] << 21) | (b[p + 1] <<
 type Raw = {
   album?: string | null; date?: string | null; year?: string | null; ddmm?: string | null; track?: string | null;
   artist?: string | null; title?: string | null; producer?: string | null; comment?: string | null; cover?: Cover | null;
+  standIn?: boolean;
 };
 
 // ---------------------------------------------------------------- ID3v2
@@ -97,7 +99,7 @@ function parseId3(b: Uint8Array, wantCover: boolean): Raw {
         const mime = latin1(d.subarray(1, m)).toLowerCase();
         const e = termEnd(d[0], d, m + 2);
         const data = d.subarray(e + (d[0] === 1 || d[0] === 2 ? 2 : 1));
-        if (goodPic(data)) out.cover = wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: data.slice() } : { mime, data: new Uint8Array(0) };
+        if (goodPic(data, out)) out.cover = wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: data.slice() } : { mime, data: new Uint8Array(0) };
       }
     }
   }
@@ -132,20 +134,24 @@ function parseVorbis(b: Uint8Array, p: number, out: Raw) {
 // "every song should have a cover"; files with a WebP, a broken picture or
 // an enormous one counted as having a cover, so they were left without one
 // in Spotify). Anything else counts as no cover, so the archive's is used.
-function goodPic(d: Uint8Array) {
+function goodPic(d: Uint8Array, out?: Raw) {
   if (d.length < 200 || d.length > 3_000_000) return false;
+  // A stand-in Static-Cuts put there (title card or artist photo) isn't the
+  // song's own art: the archive's replaces it when there is some, and it's
+  // never sent to the archive as the song's cover (3 Dec test).
+  if (isStandIn(d)) { if (out) out.standIn = true; return false; }
   const jpeg = d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff;
   const png = d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47;
   return jpeg || png;
 }
 
-function parseFlacPicture(d: Uint8Array, wantCover: boolean): Cover | null {
+function parseFlacPicture(d: Uint8Array, wantCover: boolean, out?: Raw): Cover | null {
   let p = 4;
   const mlen = be32(d, p); p += 4;
   const mime = latin1(d.subarray(p, p + mlen)).toLowerCase(); p += mlen;
   const dlen = be32(d, p); p += 4 + dlen + 16;
   const len = be32(d, p); p += 4;
-  if (len < 200 || p + len > d.length || !goodPic(d.subarray(p, p + len))) return null;
+  if (len < 200 || p + len > d.length || !goodPic(d.subarray(p, p + len), out)) return null;
   return wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: d.slice(p, p + len) } : { mime, data: new Uint8Array(0) };
 }
 
@@ -163,7 +169,7 @@ function parseIlst(b: Uint8Array, start: number, end: number, out: Raw, wantCove
       const val = b.subarray(d + 16, Math.min(d + dsize, p + size));
       if (type === "trkn") out.track = val.length >= 4 ? String((val[2] << 8) | val[3]) : null;
       else if (type === "covr") {
-        if (goodPic(val)) out.cover = wantCover ? { mime: kind === 14 ? "image/png" : "image/jpeg", data: val.slice() } : { mime: "", data: new Uint8Array(0) };
+        if (goodPic(val, out)) out.cover = wantCover ? { mime: kind === 14 ? "image/png" : "image/jpeg", data: val.slice() } : { mime: "", data: new Uint8Array(0) };
       } else {
         const v = clean(utf8.decode(val));
         if (type === "\xa9alb") out.album = v;
@@ -218,7 +224,7 @@ async function readRaw(file: File, wantCover: boolean): Promise<Raw> {
       if (type === 4) parseVorbis(b, p + 4, out);
       // Pictures: the front cover (type 3) wins, else the first one.
       if (type === 6 && p + 8 <= b.length && (!out.cover || be32(b, p + 4) === 3)) {
-        const c = parseFlacPicture(b.subarray(p + 4, p + 4 + len), wantCover);
+        const c = parseFlacPicture(b.subarray(p + 4, p + 4 + len), wantCover, out);
         if (c) out.cover = c;
       }
       p += 4 + len;
@@ -328,6 +334,7 @@ export async function readDetails(file: File, mainArtist: string | null): Promis
     featuring: features(raw, mainArtist),
     producers: producers(raw),
     hasCover: !!raw.cover,
+    standInCover: !raw.cover && !!raw.standIn,
   };
 }
 
@@ -348,4 +355,29 @@ export async function readCover(file: File): Promise<Blob | null> {
   } catch {
     return null;
   }
+}
+
+// Pictures Static-Cuts makes itself (a title card, an artist photo) carry a
+// JPEG comment saying so, right after the start of the image.
+const STAND_IN = "Static-Cuts stand-in";
+export function isStandIn(d: Uint8Array): boolean {
+  if (d[0] !== 0xff || d[1] !== 0xd8) return false;
+  let p = 2;
+  for (let k = 0; k < 8 && p + 4 <= d.length; k++) {
+    if (d[p] !== 0xff) return false;
+    const m = d[p + 1], len = (d[p + 2] << 8) | d[p + 3];
+    if (m === 0xfe && latin1(d.subarray(p + 4, p + 2 + len)).includes(STAND_IN)) return true;
+    if (m === 0xda || len < 2) return false;
+    p += 2 + len;
+  }
+  return false;
+}
+export function markStandIn(d: Uint8Array): Uint8Array {
+  if (d[0] !== 0xff || d[1] !== 0xd8 || isStandIn(d)) return d;
+  const text = new TextEncoder().encode(STAND_IN);
+  const seg = new Uint8Array(4 + text.length);
+  seg[0] = 0xff; seg[1] = 0xfe; seg[2] = ((text.length + 2) >> 8) & 255; seg[3] = (text.length + 2) & 255; seg.set(text, 4);
+  const out = new Uint8Array(d.length + seg.length);
+  out.set(d.subarray(0, 2)); out.set(seg, 2); out.set(d.subarray(2), 2 + seg.length);
+  return out;
 }
