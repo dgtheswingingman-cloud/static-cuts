@@ -20,7 +20,7 @@ import { useAuth } from "../AuthProvider";
 import { useIsAdmin, usePersonalUser } from "../useIsAdmin";
 import { AdminModePage } from "../components/AdminModeNote";
 import Wrapped, { useSlides } from "./Wrapped";
-import type { ListeningData, ListeningSong } from "../components/cards";
+import type { ArtistGap, ListeningData, ListeningSong } from "../components/cards";
 import { readSpotifyHistory, topSongs as historyTop } from "@/lib/spotifyHistory";
 import { thumb } from "@/lib/thumb";
 
@@ -157,9 +157,24 @@ function YearInner() {
       .then(({ data }) => setArtistPics(Object.fromEntries((data ?? []).map((a) => [a.id, a.image_url]))));
   }, [src]);
 
+  // What you're missing from your top artists (owner, 3 Dec): their songs in
+  // the archive vs the ones you played. Slides wait for it (briefly).
+  type GapRow = { artist_id: string; name: string; image: string | null; total: number; off_streaming: number; heard: number;
+    picks: { track_id: string; title: string; status: string | null; cover_url: string | null }[] };
+  const [gaps, setGaps] = useState<{ for: Lf; rows: GapRow[] } | null>(null);
+  useEffect(() => {
+    if (!src?.tracks?.length) return;
+    const ids = (src.artists ?? []).map((a) => a.artist_id).filter(Boolean).slice(0, 3) as string[];
+    if (!ids.length) { setGaps({ for: src, rows: [] }); return; }
+    const played = [...new Set(src.tracks.map((t) => t.track_id).filter(Boolean))] as string[];
+    supabase.rpc("rpc_unwrapped_gaps", { p_artists: ids, p_played: played })
+      .then(({ data }) => setGaps({ for: src, rows: ((data as GapRow[] | null) ?? []).filter((g) => g.total > 0) }));
+  }, [src]);
+  const gapRows = gaps && gaps.for === src ? gaps.rows : null;
+
   // Made once per change (not every render), so the slides are drawn once.
   const listening: ListeningData | null = useMemo(() => {
-    if (!src?.tracks?.length || !who) return null;
+    if (!src?.tracks?.length || !who || gapRows === null) return null;
     const tracks = src.tracks;
     const off = tracks.filter(offGrid);
     const dc = src.deep_cut;
@@ -172,8 +187,11 @@ function YearInner() {
       favArtist: src.artists?.[0]?.name ?? null,
       topArtists: (src.artists ?? []).slice(0, 5).map((a) => ({ name: a.name, image: a.artist_id ? artistPics[a.artist_id] ?? null : null })),
       deepCut: dc ? { ...song(dc), listeners: dc.listeners } : null,
+      gaps: gapRows.map((g): ArtistGap => ({ artistId: g.artist_id, name: g.name, image: g.image, total: g.total,
+        offStreaming: g.off_streaming, heard: g.heard,
+        picks: g.picks.map((p) => ({ title: p.title, artist: g.name, plays: 0, status: p.status, cover: p.cover_url })) })),
     };
-  }, [src, who, uYear, srcName, artistPics]);
+  }, [src, who, uYear, srcName, artistPics, gapRows]);
   const slides = useSlides(open ? listening : null);
   const noLastfm = !!lf?.error && /link your last\.fm/i.test(lf.error) && !hasPh;
   const [pics, setPics] = useState<Record<string, string | null>>({});
@@ -270,6 +288,27 @@ function YearInner() {
               <div className="yr-tile-sub">plays of leaks and unreleased songs</div>
             </div>
           </div>
+          {gapRows && gapRows.length > 0 && (
+            <section className="yr-box yr-missing">
+              <h2>What you&apos;re missing</h2>
+              <p className="yr-note">Streaming only has part of your favourite artists. The rest is leaks, snippets and deep cuts you have to go looking for.</p>
+              {gapRows.map((g) => (
+                <div key={g.artist_id} className="yr-gap">
+                  <div className="yr-gap-head">
+                    <Link href={`/artist/${g.artist_id}`}><b>{g.name}</b></Link>
+                    <span>you played {n(g.heard)} of {n(g.total)} · {n(g.off_streaming)} not on streaming</span>
+                  </div>
+                  <div className="yr-gap-bar"><i style={{ width: `${Math.max(1, Math.round((g.heard / g.total) * 100))}%` }} /></div>
+                  {g.picks.length > 0 && (
+                    <div className="yr-gap-picks">
+                      <small>Start with</small>
+                      {g.picks.map((p) => <Link key={p.track_id} href={`/song/${p.track_id}`}>{p.title}{p.status ? ` (${p.status})` : ""}</Link>)}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
           <div className="yr-grid">
             <ListenBox title="Most played" songs={(src?.tracks ?? []).slice(0, 10)} />
             {listening.offGrid.length > 0 && <ListenBox title="Most played local files" songs={(src?.tracks ?? []).filter(offGrid).slice(0, 10)} />}

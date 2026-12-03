@@ -525,7 +525,12 @@ export type ListeningData = {
   favArtist: string | null; deepCut: (ListeningSong & { listeners: number | null }) | null;
   // For the summary: top artists by plays, with photos where we have them.
   topArtists: { name: string; image: string | null }[];
+  // What you're missing (owner, 3 Dec): for your top artists, their songs in
+  // the archive, how many are leaks/snippets streaming never has, how many
+  // you played, and three you haven't to start with.
+  gaps?: ArtistGap[];
 };
+export type ArtistGap = { artistId: string; name: string; image: string | null; total: number; offStreaming: number; heard: number; picks: ListeningSong[] };
 
 // Shift a few horizontal strips sideways, only inside the given bands (the
 // title and the red bars), so the glitch never scrambles names or numbers.
@@ -569,6 +574,7 @@ export async function yearHijack(d: ListeningData): Promise<Blob | null> {
     "reading listening history",
     `${n0(d.totalPlays)} plays found`,
     `${n0(d.offGridPlays)} plays they never counted`,
+    ...(d.gaps?.[0] && d.gaps[0].total > d.gaps[0].heard ? [`${n0(d.gaps[0].total - d.gaps[0].heard)} ${d.gaps[0].name} songs you never played`] : []),
   ], 70, y + 90, accent);
   const t1 = y + 80;
   glitchText(ctx, "YOUR YEAR,", 64, t1 + 170, `italic ${fitText(ctx, "YOUR YEAR,", (z) => `italic ${z}px ${f.display}`, W - 128, 200, 90)}px ${f.display}`, BONE, 9);
@@ -710,6 +716,68 @@ export async function yearDeepCut(d: ListeningData): Promise<Blob | null> {
   return toBlob(c);
 }
 
+// What you're missing (owner, 3 Dec): how much of your favourite artists
+// you've never heard, because streaming doesn't have it or you never went
+// looking. The top artist big, the next two as bars, three songs to start.
+export async function yearMissingOut(d: ListeningData): Promise<Blob | null> {
+  const g = d.gaps?.[0];
+  if (!g) return null;
+  const accent = d.accent ?? "#8B7CF6";
+  const { c, ctx, f } = await setup(null);
+  hijackBar(ctx, f, "YOU'RE MISSING OUT", 150);
+  let y = topBar(ctx, f, d.name, accent, String(d.year));
+  const t0 = y + 30;
+  y = big(ctx, f, "WHAT YOU'RE", t0, W - 128, 170);
+  y = big(ctx, f, "MISSING//", y + 10, W - 128, 170);
+  const tEnd = y;
+  const missing = Math.max(0, g.total - g.heard);
+  y += 60;
+  ctx.fillStyle = accent; ctx.fillRect(64, y + 20, 12, 230);
+  const num = n0(missing);
+  glitchText(ctx, num, 120, y + 220, `italic ${fitText(ctx, num, (z) => `italic ${z}px ${f.display}`, W - 200, 260, 120)}px ${f.display}`, BONE, 6);
+  ctx.fillStyle = BONE; ctx.font = `700 34px ${f.mono}`; ctx.textAlign = "left";
+  ctx.fillText(clipText(ctx, `${g.name.toUpperCase()} SONGS YOU'VE NEVER PLAYED`, W - 220), 104, y + 290);
+  ctx.fillStyle = SMOKE; ctx.font = `30px ${f.mono}`;
+  const pct = g.total ? Math.max(g.heard ? 1 : 0, Math.round((g.heard / g.total) * 100)) : 0;
+  wrap(ctx, `You played ${n0(g.heard)} of their ${n0(g.total)} (${pct}%). ${n0(g.offStreaming)} are leaks and snippets streaming will never give you.`, W - 220, 3)
+    .forEach((l, i) => ctx.fillText(l, 104, y + 345 + i * 44));
+  y += 500;
+  // The next favourites, as how-much-you've-heard bars.
+  for (const a of (d.gaps ?? []).slice(1, 3)) {
+    ctx.fillStyle = BONE; ctx.font = `700 30px ${f.mono}`; ctx.textAlign = "left";
+    ctx.fillText(clipText(ctx, a.name.toUpperCase(), W - 420), 64, y);
+    ctx.fillStyle = SMOKE; ctx.font = `26px ${f.mono}`; ctx.textAlign = "right";
+    ctx.fillText(`HEARD ${n0(a.heard)} / ${n0(a.total)}`, W - 64, y);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(237,237,237,0.12)"; ctx.fillRect(64, y + 18, W - 128, 22);
+    ctx.fillStyle = accent; ctx.fillRect(64, y + 18, Math.max(6, (W - 128) * (a.total ? a.heard / a.total : 0)), 22);
+    y += 90;
+  }
+  // Where to start.
+  if (g.picks.length) {
+    y += 10;
+    ctx.fillStyle = SMOKE; ctx.font = `700 26px ${f.mono}`;
+    ctx.save(); ctx.letterSpacing = "5px"; ctx.fillText("START DIGGING", 68, y); ctx.restore();
+    y += 24;
+    // As many as fit above the link.
+    const cs = 120, gap = 18;
+    const fit = g.picks.slice(0, Math.max(1, Math.min(3, Math.floor((1730 - y) / (cs + gap)))));
+    const imgs = await Promise.all(fit.map((p) => loadImage(p.cover)));
+    fit.forEach((p, i) => {
+      const ry = y + i * (cs + gap);
+      thumbOr(ctx, f, imgs[i], 64, ry, cs, cs, p.title, accent);
+      const tx = 64 + cs + 30, tw = W - 64 - tx;
+      ctx.fillStyle = BONE; ctx.font = `700 34px ${f.mono}`; ctx.textAlign = "left";
+      ctx.fillText(clipText(ctx, p.title.toUpperCase(), tw), tx, ry + 46);
+      if (p.status) statusTag(ctx, f, p.status, tx, ry + 66, 22, 38);
+    });
+  }
+  linkBox(ctx, f, "DIG IN · STATIC-CUTS.COM", 1760, accent);
+  sliceGlitch(ctx, [[t0, tEnd]]);
+  finish(ctx, accent);
+  return toBlob(c);
+}
+
 // Last: the whole year on one card (owner, 2 Dec: a summary like the
 // recap's own last card, in our style): the top artist's photo, top five
 // artists and songs, plays and the plays they never counted.
@@ -750,7 +818,11 @@ export async function yearSummary(d: ListeningData): Promise<Blob | null> {
   stat(lx, "PLAYS", n0(d.totalPlays));
   stat(rx, "NEVER ON STREAMING", n0(d.offGridPlays));
   ctx.fillStyle = BONE; ctx.font = `italic 46px ${f.display}`; ctx.textAlign = "left";
-  ctx.fillText("THEY WRAPPED IT. WE UNWRAPPED IT//", 64, 1720);
+  const g = d.gaps?.[0];
+  const pct = g && g.total ? Math.max(g.heard ? 1 : 0, Math.round((g.heard / g.total) * 100)) : null;
+  const closer = g && pct !== null && pct < 100 ? `YOU'VE HEARD ${pct}% OF ${g.name.toUpperCase()}. GO DIG//` : "THEY WRAPPED IT. WE UNWRAPPED IT//";
+  ctx.font = `italic ${fitText(ctx, closer, (z) => `italic ${z}px ${f.display}`, W - 128, 46, 30)}px ${f.display}`;
+  ctx.fillText(closer, 64, 1720);
   linkBox(ctx, f, "UNWRAP YOURS · STATIC-CUTS.COM/YEAR", 1760, accent);
   finish(ctx, accent);
   return toBlob(c);
