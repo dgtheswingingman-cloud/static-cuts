@@ -64,6 +64,37 @@ type Site = {
   code?: string | null;          // its Static-Cuts code, written into the tidied file
 };
 type Stage = "idle" | "reading" | "matching" | "claude" | "archive" | "ready" | "saving" | "saved";
+// The last-resort cover: a black 600×600 card with the title and artist,
+// made on the device.
+async function madeCover(title: string | null | undefined, artist: string | null | undefined): Promise<NewTags["cover"] | null> {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 600; c.height = 600;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#0b0b0b"; g.fillRect(0, 0, 600, 600);
+    g.fillStyle = "#f2efe8"; g.textBaseline = "top";
+    const lines = (text: string, size: number, max: number) => {
+      g.font = `700 ${size}px system-ui, sans-serif`;
+      const out: string[] = [];
+      let line = "";
+      for (const w of text.split(/\s+/)) {
+        const t = line ? `${line} ${w}` : w;
+        if (g.measureText(t).width > 520 && line) { out.push(line); line = w; } else line = t;
+      }
+      if (line) out.push(line);
+      return out.slice(0, max);
+    };
+    let y = 60;
+    for (const l of lines((title || "").toUpperCase(), 54, 5)) { g.font = "700 54px system-ui, sans-serif"; g.fillText(l, 40, y); y += 62; }
+    g.fillStyle = "#9a978f";
+    for (const l of lines(artist || "", 34, 2)) { g.font = "500 34px system-ui, sans-serif"; g.fillText(l, 40, y + 14); y += 42; }
+    g.font = "700 22px system-ui, sans-serif"; g.fillStyle = "#5b5953"; g.fillText("STATIC-CUTS//", 40, 540);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
+    return blob ? { mime: "image/jpeg", data: new Uint8Array(await blob.arrayBuffer()) } : null;
+  } catch { return null; }
+}
+
 type Out = { song: Song; path: string; tags: NewTags | null; coverUrl: string | null; kind: "tidied" | "kept" | "claude" | "unsorted" | "asis";
   byFolder?: boolean; // "claude" kind, but named from its artist folder
   code?: string | null }; // kept files: the code to add (nothing else changes)
@@ -676,7 +707,12 @@ export default function LocalCutsPage() {
   async function blobFor(o: Out, cache: Map<string, NewTags["cover"]>): Promise<Blob> {
     if (!o.tags && o.code && canTag(o.song.file.name)) return withCode(o.song.file, o.code);
     if (!o.tags || !canTag(o.song.file.name)) return o.song.file;
-    return tidiedCopy(o.song.file, { ...o.tags, cover: await coverBytes(o.coverUrl, cache) });
+    // Every tidied song gets a cover (3 Dec): the archive's art (or the
+    // artist's photo); if there's none or it won't download, and the file
+    // has no usable picture of its own, a plain card with its title and artist.
+    let cover: NewTags["cover"] = (await coverBytes(o.coverUrl, cache)) ?? null;
+    if (!cover && !o.song.details?.hasCover) cover = await madeCover(o.tags.title, o.tags.artist);
+    return tidiedCopy(o.song.file, { ...o.tags, cover });
   }
   function changesCsv(list: Out[] = plan) {
     const q = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;

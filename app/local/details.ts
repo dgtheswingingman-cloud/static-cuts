@@ -106,7 +106,7 @@ function parseId3(b: Uint8Array, wantCover: boolean): Raw {
         const mime = latin1(d.subarray(1, m)).toLowerCase();
         const e = termEnd(d[0], d, m + 2);
         const data = d.subarray(e + (d[0] === 1 || d[0] === 2 ? 2 : 1));
-        if (data.length > 200) out.cover = wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: data.slice() } : { mime, data: new Uint8Array(0) };
+        if (goodPic(data)) out.cover = wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: data.slice() } : { mime, data: new Uint8Array(0) };
       }
     }
     p += 10 + size;
@@ -138,13 +138,24 @@ function parseVorbis(b: Uint8Array, p: number, out: Raw) {
   }
 }
 
+// A picture players can actually show: a real JPEG or PNG, not huge (3 Dec:
+// "every song should have a cover"; files with a WebP, a broken picture or
+// an enormous one counted as having a cover, so they were left without one
+// in Spotify). Anything else counts as no cover, so the archive's is used.
+function goodPic(d: Uint8Array) {
+  if (d.length < 200 || d.length > 3_000_000) return false;
+  const jpeg = d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff;
+  const png = d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47;
+  return jpeg || png;
+}
+
 function parseFlacPicture(d: Uint8Array, wantCover: boolean): Cover | null {
   let p = 4;
   const mlen = be32(d, p); p += 4;
   const mime = latin1(d.subarray(p, p + mlen)).toLowerCase(); p += mlen;
   const dlen = be32(d, p); p += 4 + dlen + 16;
   const len = be32(d, p); p += 4;
-  if (len < 200 || p + len > d.length) return null;
+  if (len < 200 || p + len > d.length || !goodPic(d.subarray(p, p + len))) return null;
   return wantCover ? { mime: mime.includes("png") ? "image/png" : "image/jpeg", data: d.slice(p, p + len) } : { mime, data: new Uint8Array(0) };
 }
 
@@ -162,7 +173,7 @@ function parseIlst(b: Uint8Array, start: number, end: number, out: Raw, wantCove
       const val = b.subarray(d + 16, Math.min(d + dsize, p + size));
       if (type === "trkn") out.track = val.length >= 4 ? String((val[2] << 8) | val[3]) : null;
       else if (type === "covr") {
-        if (val.length > 200) out.cover = wantCover ? { mime: kind === 14 ? "image/png" : "image/jpeg", data: val.slice() } : { mime: "", data: new Uint8Array(0) };
+        if (goodPic(val)) out.cover = wantCover ? { mime: kind === 14 ? "image/png" : "image/jpeg", data: val.slice() } : { mime: "", data: new Uint8Array(0) };
       } else {
         const v = clean(utf8.decode(val));
         if (type === "\xa9alb") out.album = v;
