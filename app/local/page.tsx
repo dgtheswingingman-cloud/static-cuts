@@ -97,6 +97,7 @@ async function madeCover(title: string | null | undefined, artist: string | null
 
 type Out = { song: Song; path: string; tags: NewTags | null; coverUrl: string | null; kind: "tidied" | "kept" | "claude" | "unsorted" | "asis";
   byFolder?: boolean; // "claude" kind, but named from its artist folder
+  ownCover?: boolean; // the file's own picture comes first; coverUrl is the fallback
   code?: string | null }; // kept files: the code to add (nothing else changes)
 
 const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
@@ -633,7 +634,7 @@ export default function LocalCutsPage() {
         return {
           // A picture already in the file stays (3 Dec: only the archive's own
           // art or a stand-in would replace it, and those aren't better).
-          song: s, path: place(t.artist, album, title, s.file), kind: "tidied", coverUrl: s.details?.hasCover ? null : (t.display_cover ?? t.cover_url ?? t.parent_cover),
+          song: s, path: place(t.artist, album, title, s.file), kind: "tidied", coverUrl: t.display_cover ?? t.cover_url ?? t.parent_cover, ownCover: !!s.details?.hasCover,
           tags: { title, artist, album, albumArtist: t.artist, track: t.track_number ? String(t.track_number) : null, year, code: t.code ?? null },
         };
       }
@@ -700,7 +701,9 @@ export default function LocalCutsPage() {
       const res = await fetch(`/api/img?u=${encodeURIComponent(url)}`);
       if (!res.ok) throw new Error();
       const raw = await res.blob();
-      const c = (await squareJpeg(raw)) ?? { mime: res.headers.get("content-type")?.split(";")[0] || "image/jpeg", data: new Uint8Array(await raw.arrayBuffer()) };
+      // Always a clean JPEG; a picture that won't decode isn't used at all.
+      const c = await squareJpeg(raw);
+      if (!c) throw new Error();
       cache.set(url, c);
       return c;
     } catch { cache.set(url, null); return null; }
@@ -711,8 +714,21 @@ export default function LocalCutsPage() {
     // Every tidied song gets a cover (3 Dec): the archive's art (or the
     // artist's photo); if there's none or it won't download, and the file
     // has no usable picture of its own, a plain card with its title and artist.
-    let cover: NewTags["cover"] = (await coverBytes(o.coverUrl, cache)) ?? null;
-    if (!cover && !o.song.details?.hasCover) cover = await madeCover(o.tags.title, o.tags.artist);
+    // The picture is always written out fresh (3 Dec: relying on the writer to
+    // carry an old picture across lost covers it couldn't read). A picture
+    // already in the file comes first if asked (read and re-saved as a clean
+    // JPEG), then the archive's, then the file's own anyway, then a made one.
+    const own = async (): Promise<NewTags["cover"]> => {
+      if (!o.song.details?.hasCover) return null;
+      try {
+        const b = await readCover(o.song.file);
+        return b ? { mime: "image/jpeg", data: new Uint8Array(await b.arrayBuffer()) } : null;
+      } catch { return null; }
+    };
+    let cover: NewTags["cover"] = o.ownCover ? await own() : null;
+    if (!cover) cover = (await coverBytes(o.coverUrl, cache)) ?? null;
+    if (!cover && !o.ownCover) cover = await own();
+    if (!cover) cover = await madeCover(o.tags.title, o.tags.artist);
     return tidiedCopy(o.song.file, { ...o.tags, cover });
   }
   function changesCsv(list: Out[] = plan) {
