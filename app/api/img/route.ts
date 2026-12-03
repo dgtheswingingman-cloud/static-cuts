@@ -5,7 +5,9 @@
 // coverartarchive.org (31,000 covers) and Apple's mzstatic.com (7,700) were
 // missing until 3 Dec, so Local Cuts wrote those songs with no cover.
 const ALLOWED = [/(^|\.)genius\.com$/, /^images\.rapgenius\.com$/, /(^|\.)spotifycdn\.com$/, /^i\.scdn\.co$/, /(^|\.)sndcdn\.com$/, /\.supabase\.co$/, /(^|\.)dzcdn\.net$/,
-  /^coverartarchive\.org$/, /(^|\.)archive\.org$/, /(^|\.)mzstatic\.com$/];
+  /^coverartarchive\.org$/, /(^|\.)archive\.org$/, /(^|\.)mzstatic\.com$/,
+  // Artist photos from TheAudioDB (the stand-in cover for songs with no art of their own).
+  /(^|\.)theaudiodb\.com$/];
 
 export async function GET(req: Request) {
   const raw = new URL(req.url).searchParams.get("u") ?? "";
