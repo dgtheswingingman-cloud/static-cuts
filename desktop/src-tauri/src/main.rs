@@ -12,7 +12,9 @@
 // notification when the page has tidied a batch. It updates itself: every few
 // hours it looks for a newer signed version, downloads it quietly and offers
 // a restart (tray menu, window, notification).
-// Originals are never changed, and nothing is ever downloaded.
+// Originals are never changed (unless the person picks "fix them where they
+// are": then replace_watched swaps each song for its tidied version, keeping
+// a list of the changes; owner, 3 Dec), and nothing is ever downloaded.
 //
 // NIX on this PC (owner only, switched on in the page): the page asks the
 // local Ollama (http://127.0.0.1:11434, installed separately) which models it
@@ -50,6 +52,10 @@ const SETTLE: Duration = Duration::from_secs(4);
 struct Folders {
     watch: Option<PathBuf>,
     library: Option<PathBuf>,
+    // "copy" (tidy copies in the library folder) or "replace" (fix songs
+    // where they are). Older settings files have none: copy.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[derive(Default)]
@@ -204,13 +210,117 @@ fn start_watching(app: &AppHandle, state: &AppState) {
 struct FoldersOut {
     watch: Option<String>,
     library: Option<String>,
+    mode: String,
 }
 
 fn out(f: &Folders) -> FoldersOut {
     FoldersOut {
         watch: f.watch.as_ref().map(|p| p.to_string_lossy().into_owned()),
         library: f.library.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        mode: f.mode.clone().unwrap_or_else(|| "copy".into()),
     }
+}
+
+#[tauri::command]
+fn set_mode(app: AppHandle, state: State<'_, AppState>, mode: String) -> Result<FoldersOut, String> {
+    if mode != "copy" && mode != "replace" {
+        return Err("unknown mode".into());
+    }
+    let mut f = state.folders.lock().unwrap();
+    f.mode = Some(mode);
+    save_folders(&app, &f);
+    Ok(out(&f))
+}
+
+#[derive(Serialize)]
+struct Replaced {
+    rel: String,
+    size: u64,
+}
+
+// Fix a song where it is: the request body is the tidied file, x-rel the
+// song's path in the watched folder, x-name its new file name. The new file is
+// written next to it under a temporary name first (".sctmp", which the
+// watcher ignores), then takes the new name ("x (2).mp3" if that's taken by
+// another file), and only then is the original removed. Only in "fix them
+// where they are" mode, only music files, only inside the watched folder.
+#[tauri::command]
+fn replace_watched(state: State<'_, AppState>, request: Request<'_>) -> Result<Replaced, String> {
+    let (root, mode) = {
+        let f = state.folders.lock().unwrap();
+        (f.watch.clone().ok_or("No folder is being watched yet.")?, f.mode.clone())
+    };
+    if mode.as_deref() != Some("replace") {
+        return Err("Switch Local Cuts to \"fix them where they are\" first.".into());
+    }
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file's bytes".into());
+    };
+    let header = |k: &str| -> Result<String, String> {
+        let v = request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or(format!("missing {}", k))?;
+        Ok(percent_encoding::percent_decode_str(v).decode_utf8().map_err(|e| e.to_string())?.into_owned())
+    };
+    let rel = header("x-rel")?;
+    let name = header("x-name")?;
+    let original = inside(&root, &rel)?;
+    if !original.is_file() || !is_audio(&original) {
+        return Err("That song isn't in the folder any more.".into());
+    }
+    // Just a file name, a music one.
+    if name.is_empty() || name.contains(['/', '\\', ':']) || name.starts_with('.') || !is_audio(Path::new(&name)) {
+        return Err("bad file name".into());
+    }
+    let dir = original.parent().ok_or("no folder")?.to_path_buf();
+    let tmp = dir.join(format!(".{}.sctmp", name));
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    let same = |a: &Path, b: &Path| a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();
+    let mut target = dir.join(&name);
+    if !same(&target, &original) && target.exists() {
+        let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = Path::new(&name).extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut n = 2;
+        loop {
+            target = dir.join(format!("{} ({}).{}", stem, n, ext));
+            if !target.exists() || n > 99 {
+                break;
+            }
+            n += 1;
+        }
+    }
+    if same(&target, &original) {
+        // Same name: the tidied file takes its place.
+        if let Err(e) = fs::rename(&tmp, &original) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+    } else {
+        if let Err(e) = fs::rename(&tmp, &target) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        fs::remove_file(&original).map_err(|e| e.to_string())?;
+    }
+    let size = fs::metadata(&target).map(|m| m.len()).unwrap_or(bytes.len() as u64);
+    Ok(Replaced { rel: relative(&root, &target).unwrap_or(rel), size })
+}
+
+// The list of what changed, into the watched folder ("Static-Cuts changes/x.csv").
+#[tauri::command]
+fn write_watched(state: State<'_, AppState>, request: Request<'_>) -> Result<(), String> {
+    let root = state.folders.lock().unwrap().watch.clone().ok_or("No folder is being watched yet.")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file's bytes".into());
+    };
+    let header = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("missing x-path")?;
+    let rel = percent_encoding::percent_decode_str(header).decode_utf8().map_err(|e| e.to_string())?;
+    if !rel.starts_with("Static-Cuts changes/") || !rel.ends_with(".csv") {
+        return Err("only the changes list is written here".into());
+    }
+    let path = inside(&root, &rel)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::write(&path, bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -330,11 +440,16 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<bool, String> {
 // The page tidied a batch: a notification, so it's clear it worked even with
 // the window closed.
 #[tauri::command]
-fn tidied(app: AppHandle, count: u32, failed: u32) {
+fn tidied(app: AppHandle, state: State<'_, AppState>, count: u32, failed: u32) {
     if count == 0 && failed == 0 {
         return;
     }
-    let mut body = format!("{} new song{} tidied into your library.", count, if count == 1 { "" } else { "s" });
+    let fixed = state.folders.lock().unwrap().mode.as_deref() == Some("replace");
+    let mut body = if fixed {
+        format!("{} song{} fixed where they are.", count, if count == 1 { "" } else { "s" })
+    } else {
+        format!("{} new song{} tidied into your library.", count, if count == 1 { "" } else { "s" })
+    };
     if failed > 0 {
         body.push_str(&format!(" {} couldn't be written.", failed));
     }
@@ -532,7 +647,10 @@ fn main() {
             ai_status,
             ai_generate,
             app_version,
-            check_update
+            check_update,
+            set_mode,
+            replace_watched,
+            write_watched
         ])
         .setup(|app| {
             let handle = app.handle().clone();

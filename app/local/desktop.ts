@@ -122,8 +122,8 @@ const androidDesk = {
   canReplace: () => typeof phone()?.lcReplace === "function",
 };
 
-// mode (Android app): "copy" = tidy copies in folder 2; "replace" = fix
-// songs where they are.
+// mode (Android and Windows apps): "copy" = tidy copies in folder 2;
+// "replace" = fix songs where they are.
 export type Folders = { watch: string | null; library: string | null; mode?: "copy" | "replace" };
 
 // Android app: while Local Cuts works through a folder, the app keeps going
@@ -137,12 +137,28 @@ export const phoneWork = {
 };
 
 // Files are named by their path inside the watched folder ("Carti/x.mp3").
-// Fixing songs in place (Android app only).
+// Fixing songs in place: the Android app, and the Windows app since 3 Dec
+// (set_mode / replace_watched / write_watched; older installs answer with
+// "update the app").
+const NEED_UPDATE = "Update the app to fix songs where they are (tray icon → Check for updates).";
 export const inPlace = {
-  can: () => androidDesk.canReplace(),
-  setMode: (mode: "copy" | "replace") => androidDesk.setMode(mode),
-  replace: (rel: string, newName: string, blob: Blob) => androidDesk.replace(rel, newName, blob),
-  writeWatch: (path: string, blob: Blob) => androidDesk.write(path, blob, "watch"),
+  can: () => !!tauri() || androidDesk.canReplace(),
+  setMode: async (mode: "copy" | "replace"): Promise<Folders> => {
+    if (!tauri()) return androidDesk.setMode(mode);
+    try { return (await tauri()!.core.invoke("set_mode", { mode })) as Folders; }
+    catch (e) { throw new Error(/not found|not allowed|unknown|command/i.test(String(e)) ? NEED_UPDATE : String(e)); }
+  },
+  replace: async (rel: string, newName: string, blob: Blob): Promise<{ rel: string; size: number }> => {
+    if (!tauri()) return androidDesk.replace(rel, newName, blob);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return (await tauri()!.core.invoke("replace_watched", bytes, {
+      headers: { "x-rel": encodeURIComponent(rel), "x-name": encodeURIComponent(newName) },
+    })) as { rel: string; size: number };
+  },
+  writeWatch: async (path: string, blob: Blob) => {
+    if (!tauri()) return androidDesk.write(path, blob, "watch");
+    await tauri()!.core.invoke("write_watched", new Uint8Array(await blob.arrayBuffer()), { headers: { "x-path": encodeURIComponent(path) } });
+  },
 };
 
 export const desktop = {

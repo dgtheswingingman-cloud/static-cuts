@@ -17,6 +17,9 @@ fn main() {
             "ai_generate",
             "app_version",
             "check_update",
+            "set_mode",
+            "replace_watched",
+            "write_watched",
         ]),
     ))
     .expect("failed to run tauri-build");
