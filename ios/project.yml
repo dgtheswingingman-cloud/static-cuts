@@ -1,0 +1,29 @@
+# The Static-Cuts iPhone app (parked until the Apple developer account is
+# ready; owner, 3 Dec). Generated into an Xcode project by XcodeGen on the
+# GitHub Mac build machine (.github/workflows/ios.yml); no Mac needed here.
+name: StaticCuts
+options:
+  bundleIdPrefix: com.staticcuts
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  StaticCuts:
+    type: application
+    platform: iOS
+    sources: [StaticCuts]
+    info:
+      path: StaticCuts/Info.plist
+      properties:
+        CFBundleDisplayName: Static-Cuts
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: { UIColorName: "" }
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.staticcuts.app
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: "NO"

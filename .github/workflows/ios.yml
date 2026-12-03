@@ -1,0 +1,24 @@
+# Builds the Static-Cuts iPhone app (ios/) for the simulator, unsigned, to
+# check it compiles. Parked until the Apple developer account is ready: see
+# ios/README.md.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          xcodebuild -project StaticCuts.xcodeproj -scheme StaticCuts -configuration Debug \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
