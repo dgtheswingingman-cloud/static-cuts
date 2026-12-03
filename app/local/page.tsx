@@ -910,7 +910,9 @@ export default function LocalCutsPage() {
       setQueued(queue.current.length);
       if (queue.current.length === 0) {
         // All done: the phone can sleep again, and the next run starts fresh.
-        openRun(false);
+        // Only a whole-folder run (Go) counts as finishing the folder: new
+        // songs done on their own mustn't forget an unfinished Go (3 Dec).
+        if (runFull.current) openRun(false);
         setProg(null);
         phoneWork.stop();
         runTotal.current = 0;
@@ -939,7 +941,9 @@ export default function LocalCutsPage() {
     const carryOnIfStopped = () => {
       let open = false;
       try { open = localStorage.getItem(RUN_KEY) === "1"; } catch { /* fine */ }
-      if (!open || working.current || queue.current.length > 0 || !desk || !deskReady || !premium || !user) return;
+      // Not while a Go is already running; if only new songs are being done,
+      // the rest of the folder joins in (songs are never queued twice).
+      if (!open || runFull.current || !desk || !deskReady || !premium || !user) return;
       if (document.visibilityState !== "visible") return;
       setDeskMsg("It stopped part way last time; carrying on where it left off…");
       tidyExisting(false);
@@ -1078,7 +1082,7 @@ export default function LocalCutsPage() {
   }
   // The end of a run: one message, one notification, the whole run's tiles.
   function finish() {
-    openRun(false);
+    if (runFull.current) openRun(false);
     const fixed = runFixed.current, failed = runFailed.current;
     desktop.tidied(fixed, failed);
     const when = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
