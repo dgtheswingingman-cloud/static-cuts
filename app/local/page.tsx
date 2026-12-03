@@ -66,7 +66,7 @@ type Site = {
 type Stage = "idle" | "reading" | "matching" | "claude" | "archive" | "ready" | "saving" | "saved";
 // The last-resort cover: a black 600×600 card with the title and artist,
 // made on the device.
-async function madeCover(title: string | null | undefined, artist: string | null | undefined): Promise<NewTags["cover"]> {
+async function madeCover(title: string | null | undefined, artist: string | null | undefined): Promise<NewTags["cover"] | null> {
   try {
     const c = document.createElement("canvas");
     c.width = 600; c.height = 600;
@@ -710,7 +710,7 @@ export default function LocalCutsPage() {
     // Every tidied song gets a cover (3 Dec): the archive's art (or the
     // artist's photo); if there's none or it won't download, and the file
     // has no usable picture of its own, a plain card with its title and artist.
-    let cover = await coverBytes(o.coverUrl, cache);
+    let cover: NewTags["cover"] = (await coverBytes(o.coverUrl, cache)) ?? null;
     if (!cover && !o.song.details?.hasCover) cover = await madeCover(o.tags.title, o.tags.artist);
     return tidiedCopy(o.song.file, { ...o.tags, cover });
   }
