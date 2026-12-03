@@ -46,3 +46,9 @@ next-env.d.ts
 /desktop/src-tauri/gen
 /desktop/src-tauri/icons
 /desktop/package-lock.json
+tests/local-cuts/folder0/
+tests/local-cuts/out*/
+tests/local-cuts/img/
+tests/local-cuts/app.js
+tests/local-cuts/archive.json
+tests/local-cuts/expect.json
