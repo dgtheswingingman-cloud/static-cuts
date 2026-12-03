@@ -798,6 +798,7 @@ export default function LocalCutsPage() {
   const runFixed = useRef(0);
   const runFailed = useRef(0);
   const runSkipped = useRef(0);
+  const runFull = useRef(false); // Go (the whole folder) rather than new songs arriving
   const runShared = useRef(0);  // details, songs and covers sent to the archive this run
   // The one progress bar (3 Dec: "link the folder, press go, it tells you when it's done").
   const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
@@ -876,6 +877,7 @@ export default function LocalCutsPage() {
         return;
       }
       again.current = redo;
+      runFull.current = true;
       openRun(true);
       setDeskMsg(`Found ${rels.length.toLocaleString("en-GB")} song${rels.length === 1 ? "" : "s"}${redo ? "" : ". Skipping any tidied before"}…`);
       enqueue(rels);
@@ -920,6 +922,7 @@ export default function LocalCutsPage() {
         runSame.current = 0;
         runMissing.current = 0;
         runShared.current = 0;
+        runFull.current = false;
       }
       setTick((t) => t + 1);
     }
@@ -1177,10 +1180,13 @@ export default function LocalCutsPage() {
     <div className="wrap lc-page">
       <h1 className="detail-name page-title lc-title">Local Cuts</h1>
       <p className="lc-lead">
-        {busy ? "Working through your folder." : results ? "Your folder has been read, matched and tidied. Here's how it went."
+        {desk ? "Your music folder, tidied with the details and covers from Static-Cuts, ready for Spotify Local Files."
+          : busy ? "Working through your folder." : results ? "Your folder has been read, matched and tidied. Here's how it went."
           : "Drop in your own music folder and get back a tidy copy, ready for Spotify Local Files."}
       </p>
-      <div className="lc-promise"><span className="lc-sl" style={{ color: "#22C55E" }}>//</span> Your music is never uploaded. Originals never touched.</div>
+      <div className="lc-promise"><span className="lc-sl" style={{ color: "#22C55E" }}>//</span> {desk && inPlace.can()
+        ? "Your music is never uploaded. Only the details and covers inside your files are changed, never the sound, and a list of every change is kept in the folder."
+        : "Your music is never uploaded. Originals never touched."}</div>
       {!desk && (
         <div className="lc-promise"><span className="lc-sl" style={{ color: "#22D3EE" }}>//</span> Want it automatic? The <Link className="text-link" href="/desktop">desktop app</Link> tidies new songs as they land (Windows, premium).</div>
       )}
@@ -1208,7 +1214,7 @@ export default function LocalCutsPage() {
             <p className="lc-desk-status">Local Cuts in the app is part of premium. <Link className="text-link" href="/premium">Go premium →</Link></p>
           ) : prog ? (
             <div className="lc-run">
-              <div className="lc-run-head"><b>Working through your songs</b><span>{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</span></div>
+              <div className="lc-run-head"><b>{runFull.current ? "Working through your songs" : "Doing new and changed songs"}</b><span>{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</span></div>
               <div className="lc-bar"><span style={{ width: `${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%` }} /></div>
               <p>{onPhone ? "You can leave this screen or lock your phone. " : ""}If it gets stopped, it picks up where it left off next time the app is open.</p>
             </div>
