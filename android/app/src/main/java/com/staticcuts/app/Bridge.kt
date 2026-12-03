@@ -126,6 +126,23 @@ class Bridge(private val activity: MainActivity) {
         try { LocalFolders.replacePart(activity, rel, newName, Base64.decode(b64, Base64.DEFAULT), first, last) }
         catch (e: Exception) { JSONObject().put("error", e.message ?: "Couldn't save.").toString() }
 
+    // Local Cuts working through a folder: keep going in the background and
+    // keep the screen awake while the app is open (WorkService).
+    @JavascriptInterface
+    fun workStart(title: String, done: Int, total: Int) {
+        WorkService.start(activity.applicationContext, title.take(80), done, total)
+        activity.keepAwake(true)
+    }
+
+    @JavascriptInterface
+    fun workProgress(title: String, done: Int, total: Int) = WorkService.progress(activity.applicationContext, title.take(80), done, total)
+
+    @JavascriptInterface
+    fun workStop() {
+        WorkService.stop(activity.applicationContext)
+        activity.keepAwake(false)
+    }
+
     @JavascriptInterface
     fun lcTidied(count: Int, failed: Int) {
         if (MainActivity.visible || count <= 0) return

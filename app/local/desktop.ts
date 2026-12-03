@@ -35,6 +35,10 @@ type PhoneLc = {
   lcWriteWatch?(path: string, b64: string, first: boolean, last: boolean): string;
   lcSetMode?(mode: string): string;
   lcReplace?(rel: string, newName: string, b64: string, first: boolean, last: boolean): string;
+  // App 0.1.(next)+: keep working in the background (WorkService).
+  workStart?(title: string, done: number, total: number): void;
+  workProgress?(title: string, done: number, total: number): void;
+  workStop?(): void;
   version(): string;
 };
 function phone(): PhoneLc | null {
@@ -121,6 +125,16 @@ const androidDesk = {
 // mode (Android app): "copy" = tidy copies in folder 2; "replace" = fix
 // songs where they are.
 export type Folders = { watch: string | null; library: string | null; mode?: "copy" | "replace" };
+
+// Android app: while Local Cuts works through a folder, the app keeps going
+// with the app in the background or the screen locked (a progress
+// notification), and keeps the screen awake while it's open. Older app
+// versions don't have it: nothing happens.
+export const phoneWork = {
+  start: (title: string, done: number, total: number) => { try { phone()?.workStart?.(title, done, total); } catch { /* fine */ } },
+  progress: (title: string, done: number, total: number) => { try { phone()?.workProgress?.(title, done, total); } catch { /* fine */ } },
+  stop: () => { try { phone()?.workStop?.(); } catch { /* fine */ } },
+};
 
 // Files are named by their path inside the watched folder ("Carti/x.mp3").
 // Fixing songs in place (Android app only).

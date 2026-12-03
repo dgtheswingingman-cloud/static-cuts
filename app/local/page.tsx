@@ -36,7 +36,7 @@ import { readCover, readDetails, type FileDetails } from "./details";
 import { canTag, makeZip, safeName, tidiedCopy, withCode, type NewTags } from "./write";
 import { canPickFolder, pickFolder, pickZipFile, ZipToDisk } from "./zip";
 import { setLocalFile } from "./store";
-import { autoKind, desktop, doneSet, inPlace, LibraryWriter, markDone, type Folders } from "./desktop";
+import { autoKind, desktop, doneSet, inPlace, LibraryWriter, markDone, phoneWork, type Folders } from "./desktop";
 import { thumb } from "@/lib/thumb";
 import Missing from "../components/Missing";
 
@@ -725,6 +725,10 @@ export default function LocalCutsPage() {
   const [deskLog, setDeskLog] = useState<string[]>([]);
   const [deskErr, setDeskErr] = useState<string | null>(null);
   const queue = useRef<string[]>([]);
+  // This run's songs (for the phone's progress notification): how many were
+  // queued in all, and how many batches have finished.
+  const runTotal = useRef(0);
+  const runDone = useRef(0);
   const [queued, setQueued] = useState(0);
   const [tick, setTick] = useState(0); // bumped after each batch so the next one starts
   const working = useRef(false);
@@ -755,7 +759,7 @@ export default function LocalCutsPage() {
   useEffect(() => {
     if (!desk) return;
     let off: (() => void) | undefined;
-    desktop.onNewFiles((rels) => { queue.current.push(...rels); setQueued(queue.current.length); }).then((f) => { off = f; });
+    desktop.onNewFiles((rels) => { queue.current.push(...rels); runTotal.current += rels.length; setQueued(queue.current.length); }).then((f) => { off = f; });
     return () => off?.();
   }, [desk]);
   async function chooseFolder(which: "watch" | "library") {
@@ -778,13 +782,18 @@ export default function LocalCutsPage() {
       again.current = redo;
       setDeskMsg(`Found ${rels.length.toLocaleString("en-GB")} song${rels.length === 1 ? "" : "s"}${redo ? "" : ". Skipping any tidied before"}…`);
       queue.current.push(...rels);
+      runTotal.current += rels.length;
       setQueued(queue.current.length);
     } catch (e) { setDeskErr(String(e)); setDeskMsg(null); }
   }
   async function autoTidy() {
     working.current = true;
+    const title = replaceMode ? "Fixing your songs" : "Tidying your songs";
+    phoneWork.start(title, runDone.current, runTotal.current);
     try {
+      const before = queue.current.length;
       await tidyBatch();
+      runDone.current += Math.max(0, before - queue.current.length);
     } catch (e) {
       // Whatever went wrong, the watcher carries on with the next songs.
       setDeskErr(`A batch stopped: ${String((e as Error)?.message ?? e)}. Your originals are fine; those songs are tried again next time they change, or with "Tidy what's already in the folder".`);
@@ -792,9 +801,24 @@ export default function LocalCutsPage() {
     } finally {
       working.current = false;
       setQueued(queue.current.length);
+      if (queue.current.length === 0) {
+        // All done: the phone can sleep again.
+        phoneWork.stop();
+        runTotal.current = 0;
+        runDone.current = 0;
+      } else {
+        phoneWork.progress(title, runDone.current, runTotal.current);
+      }
       setTick((t) => t + 1);
     }
   }
+  // The phone's notification follows the batch as it goes.
+  useEffect(() => {
+    if (working.current && runTotal.current > 0 && (stage === "saving" || stage === "reading" || stage === "matching"))
+      phoneWork.progress(replaceMode ? "Fixing your songs" : "Tidying your songs",
+        Math.min(runTotal.current, runDone.current + (stage === "saving" ? done : 0)), runTotal.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, done]);
   async function tidyBatch() {
     const rels = [...new Set(queue.current.splice(0, 200))];
     setQueued(queue.current.length);
