@@ -4,6 +4,7 @@
 
 import { ImageResponse } from "next/og";
 import { supabase } from "@/lib/supabase";
+import { ogText } from "@/lib/ogText";
 
 export const alt = "Artist on Static-Cuts//";
 export const size = { width: 1200, height: 630 };
@@ -37,7 +38,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id),
     supabase.from("tracks").select("id", { count: "exact", head: true }).eq("artist_id", id).neq("release_status", "released"),
   ]);
-  const name = (artist?.name as string | undefined) ?? "Artist not found";
+  // Only text the picture drawer can draw (lib/ogText.ts): "✰" broke one (1 Dec).
+  const name = ogText((artist?.name as string | undefined) ?? "Artist not found", "Artist");
   const photo = await readablePhoto((artist?.image_url as string | null | undefined) ?? null);
   const n = (x: number | null) => (x ?? 0).toLocaleString("en-GB");
 
