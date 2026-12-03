@@ -649,7 +649,7 @@ export default function LocalCutsPage() {
         const album = b.album || b.parent_album || (unreleased ? "Unreleased" : "Singles");
         const title = own + feat;
         return {
-          song: s, path: place(b.artist, album, title, s.file), kind: "tidied", coverUrl: s.details?.hasCover ? null : (b.display_cover ?? b.cover_url ?? b.parent_cover),
+          song: s, path: place(b.artist, album, title, s.file), kind: "tidied", coverUrl: b.display_cover ?? b.cover_url ?? b.parent_cover, ownCover: !!s.details?.hasCover,
           tags: { title, artist: b.credited_as || b.artist, album, albumArtist: b.artist, track: null, year: null },
         };
       }
@@ -658,7 +658,7 @@ export default function LocalCutsPage() {
         const artist = c.artist || firstArtist(s.artist)!;
         const title = c.version && !c.title.toLowerCase().includes(c.version.toLowerCase()) ? `${c.title} [${c.version}]` : c.title;
         const album = c.status === "released" ? "Singles" : "Unreleased";
-        return { song: s, path: place(artist, album, title, s.file), kind: "claude", coverUrl: s.details?.hasCover ? null : (s.artist_id && photos.current.get(s.artist_id)) || null,
+        return { song: s, path: place(artist, album, title, s.file), kind: "claude", coverUrl: (s.artist_id && photos.current.get(s.artist_id)) || null, ownCover: !!s.details?.hasCover,
           tags: { title: c.featuring && featStyle !== "none" && !/\b(feat|ft)\b\.?/i.test(title) ? `${title} (${featStyle} ${c.featuring})` : title, artist, album, albumArtist: artist, track: null, year: null } };
       }
       // Not found anywhere, but it sits in an artist's folder: filed under
@@ -668,7 +668,7 @@ export default function LocalCutsPage() {
       if (s.folder_artist && named && !s.formatted) {
         const artist = s.folder_artist;
         return { song: s, path: place(artist, "Unreleased", named, s.file), kind: "claude", byFolder: true,
-          coverUrl: s.details?.hasCover ? null : (s.folder_artist_id && photos.current.get(s.folder_artist_id)) || null,
+          coverUrl: (s.folder_artist_id && photos.current.get(s.folder_artist_id)) || null, ownCover: !!s.details?.hasCover,
           tags: { title: named, artist, album: "Unreleased", albumArtist: artist, track: null, year: null } };
       }
       return { song: s, path: unique(`Unsorted/${safeName(s.file.name.replace(/\.[^.]+$/, ""))}${ext(s.file.name)}`), tags: null, coverUrl: null, kind: "unsorted" };
@@ -1001,7 +1001,25 @@ export default function LocalCutsPage() {
           const name = o.path.split("/").pop() || o.song.file.name;
           // Not on the site (or kept as it was by choice): left alone, and
           // looked at again next run in case the archive has it by then.
-          if (!o.tags) { runMissing.current++; return; }
+          if (!o.tags) {
+            // Every song gets a cover (3 Dec): one left as it was but with no
+            // picture gets just a cover added (its own details are kept).
+            const s0 = o.song;
+            if (!s0.details?.hasCover && canTag(s0.file.name)) {
+              const keepName = rel.split("/").pop() || s0.file.name;
+              const title = s0.title || s0.file.name.replace(/\.[^.]+$/, "");
+              const photo = s0.artist_id ? photos.current.get(s0.artist_id) ?? null : null;
+              const cover = (await coverBytes(photo, cache)) ?? await madeCover(title, s0.artist);
+              const now = await inPlace.replace(rel, keepName, await tidiedCopy(s0.file, {
+                title, artist: s0.artist ?? "", album: s0.album ?? null, albumArtist: null,
+                track: s0.track ?? null, year: s0.year?.slice(0, 4) ?? null, code: s0.code ?? null, cover }));
+              doneKeys.push(`${now.rel}|${now.size}`);
+              markDone([`${now.rel}|${now.size}`], true);
+              fixedRels.current.add(now.rel);
+            } else if (s0.details?.hasCover) doneKeys.push(`${rel}|${s0.file.size}`);
+            runMissing.current++;
+            return;
+          }
           // Already has everything the archive would write: left alone.
           if (complete(o, rel, name)) { runSame.current++; doneKeys.push(`${rel}|${o.song.file.size}`); return; }
           const now = await inPlace.replace(rel, name, await blobFor(o, cache));
@@ -1049,7 +1067,7 @@ export default function LocalCutsPage() {
     return [
       `${verb.toLowerCase()} ${f(runFixed.current)}`,
       ok ? `${f(ok)} already had everything` : null,
-      runMissing.current ? `${f(runMissing.current)} not on the site yet (left as they were)` : null,
+      runMissing.current ? `${f(runMissing.current)} not on Static-Cuts yet (kept their own details)` : null,
       runFailed.current ? `${f(runFailed.current)} couldn't be saved` : null,
       runShared.current ? `${f(runShared.current)} details sent to improve Static-Cuts` : null,
     ].filter(Boolean).join(", ");
