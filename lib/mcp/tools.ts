@@ -40,14 +40,22 @@ export const TOOLS: Tool[] = [
     title: "Test the Static-Cuts connection",
     description:
       "Checks that the connection works and that this app can write on the user's behalf. " +
-      "Records a harmless test run (no catalogue changes). Use once when setting up.",
+      "Records a harmless test run (no catalogue changes). Also returns the connector's version and every tool it " +
+      "offers: if a tool listed there isn't in your own tool list, your copy is out of date and the user should " +
+      "refresh the Static-Cuts app in ChatGPT's settings.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (db) => {
       const result = await rpc(db, "rpc_finish_run", {
         p: { artist_ids: [], findings: 0, submitted: 0, summary: "test_connection" },
       });
-      return { ok: true, wrote_test_run: true, result };
+      const { data: owner } = await db.rpc("sc_is_owner_account");
+      return {
+        ok: true, wrote_test_run: true, result,
+        connector_version: "0.7.0",
+        tools: TOOLS.map((t) => t.name),
+        owner_tools_available: owner === true,
+      };
     },
   },
   {
