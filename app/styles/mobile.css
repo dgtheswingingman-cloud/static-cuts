@@ -1,0 +1,19 @@
+/* ===================== /mobile: Static-Cuts on your phone ===================== */
+.mb-page { max-width: 760px !important; padding-bottom: 60px; }
+.mb-card { margin-bottom: 16px; }
+.mb-card h2 { margin: 0 0 8px; }
+.mb-card p { margin: 0 0 10px; color: var(--bone); line-height: 1.5; }
+.mb-here { border-color: var(--accent) !important; }
+.mb-list { margin: 0 0 14px; padding-left: 18px; color: var(--smoke); line-height: 1.6; font-size: 0.92rem; }
+.mb-list b, .mb-steps b { color: var(--bone); }
+.mb-get { display: inline-block; margin: 2px 0 14px; padding: 11px 18px; text-decoration: none; }
+.mb-steps { margin: 0 0 10px; padding-left: 20px; color: var(--smoke); line-height: 1.6; font-size: 0.9rem; }
+.mb-note { font-family: var(--font-mono), monospace; font-size: 0.74rem; color: var(--smoke) !important; line-height: 1.5; }
+.mb-done { font-family: var(--font-mono), monospace; font-size: 0.8rem; color: var(--smoke) !important; }
+
+/* The "get the app" bar on phones (GetAppNudge) */
+.app-nudge { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px solid var(--hair-strong); border-radius: 10px; background: color-mix(in srgb, var(--void) 94%, transparent); backdrop-filter: blur(8px); }
+.app-nudge-text { flex: 1; min-width: 0; font-size: 0.85rem; line-height: 1.4; color: var(--bone); }
+.app-nudge-text small { display: block; color: var(--smoke); font-family: var(--font-mono), monospace; font-size: 0.68rem; margin-top: 2px; }
+.app-nudge a { flex: none; padding: 8px 12px; border: 1.5px solid var(--bone); border-radius: 4px; color: var(--bone); text-decoration: none; font-family: var(--font-mono), monospace; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.app-nudge button { flex: none; background: none; border: 0; color: var(--smoke); font-size: 1.1rem; cursor: pointer; padding: 4px; }

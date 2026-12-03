@@ -14,6 +14,7 @@ import { ThemeProvider } from "./ThemeProvider";
 import RegisterServiceWorker from "./RegisterServiceWorker";
 import NixHost from "./nix/NixHost";
 import SignupNudge from "./components/SignupNudge";
+import GetAppNudge from "./components/GetAppNudge";
 import OnboardingGate from "./components/OnboardingGate";
 import { VisitorPreviewBar } from "./components/visitorPreview";
 import ThemeSwitch from "./ThemeSwitch";
@@ -84,11 +85,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <SitePause>{children}</SitePause>
               <OnboardingGate />
               <SignupNudge />
+              <GetAppNudge />
               <footer className="site-credit">
                 <nav className="site-credit-links">
                   <Link href="/faq">FAQ</Link>
                   <Link href="/listen">How to listen</Link>
                   <Link href="/discord">Discord bot</Link>
+                  <Link href="/mobile">Phone app</Link>
                   <Link href="/desktop">Desktop app</Link>
                   <Link href="/contributors">Contributors</Link>
                   <Link href="/supporters">Supporters</Link>
