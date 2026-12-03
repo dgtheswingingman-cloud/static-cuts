@@ -19,7 +19,7 @@ const SLIDES = SOCIAL_SLIDES;
 type Song = { id: string; title: string; artist: string; status: string; album: string | null; leak_date: string | null;
   release_date: string | null; cover: string | null; photo: string | null; versions: number; collectors: number; years_ago: number | null };
 type Aotw = { artist: string; title: string; year: number | null; cover: string | null; unreleased: number; highlights: string[] | null; blurb: string | null; week_start: string };
-type ListSong = { id: string; title: string; artist: string; day: string; cover: string | null; photo: string | null };
+type ListSong = { id: string; title: string; artist: string; day: string; cover: string | null; photo: string | null; gap?: string };
 type Monthly = { month: string; added: number; catalogue?: number; leaked_n: number; released_n: number; members: number; leaked: ListSong[]; released: ListSong[];
   top_artists: { artist: string; n: number; photo: string | null }[]; contributors?: Contributor[] };
 type Contributor = { user_id: string | null; name: string; avatar: string | null; n: number };
@@ -313,7 +313,7 @@ async function MonthlySlide({ m, n, f, w, h }: { m: Monthly; n: number; f: Fmt; 
           </div>
           <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
             <div style={{ display: "flex", fontWeight: 700, fontSize: 24, letterSpacing: 3, color: "#8A8A8A", marginBottom: 12 }}>BIGGEST LEAKS</div>
-            {top.map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.gap ? s.gap.toUpperCase() : s.artist} color={RED} cover={s.cover} />)}
+            {top.map((s, i) => <Row key={s.id} i={i} title={s.title} sub={s.artist} color={RED} cover={s.cover} />)}
           </div>
         </div>
       </Frame>
@@ -361,7 +361,7 @@ async function MonthlySlide({ m, n, f, w, h }: { m: Monthly; n: number; f: Fmt; 
 
 // Help wanted (Sundays, once the owner approves it): leaked songs with no
 // leak date, asking fans who know to fill it in.
-async function HelpSlide({ songs, artist, f, w, h }: { songs: (ListSong & { gap?: string })[]; artist?: string; f: Fmt; w: number; h: number }): Promise<ReactNode> {
+async function HelpSlide({ songs, artist, f, w, h }: { songs: ListSong[]; artist?: string; f: Fmt; w: number; h: number }): Promise<ReactNode> {
   const list = await withCovers(songs, 5);
   const x = f === "x";
   return (
