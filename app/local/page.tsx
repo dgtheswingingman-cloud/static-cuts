@@ -613,10 +613,9 @@ export default function LocalCutsPage() {
       const t = s.track_id ? site.current.get(s.track_id) : undefined;
       if (s.formatted && !t) {
         // Not on the site but well tagged: kept exactly as it is, just filed.
-        const artist = t?.artist || firstArtist(s.artist) || "Unknown Artist";
-        const album = s.album || t?.album || t?.parent_album || "Singles";
-        return { song: s, path: place(artist, album, s.title!, s.file), tags: null, coverUrl: null, kind: "kept",
-          code: t?.code && t.code !== s.code ? t.code : null };
+        const artist = firstArtist(s.artist) || "Unknown Artist";
+        const album = s.album || "Singles";
+        return { song: s, path: place(artist, album, s.title!, s.file), tags: null, coverUrl: null, kind: "kept" };
       }
       if (t) {
         // "Title [Version] (Feat. X)": the version tag is already part of the
