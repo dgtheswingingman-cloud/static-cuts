@@ -49,8 +49,12 @@ const PRIVACY: [keyof Prefs, string][] = [
 const NOTIFY: [keyof Prefs, string][] = [
   ["notify_followed_daily", "Daily round-up for artists I follow"],
   ["notify_collected", "Tell me when songs I've collected change status"],
-  ["notify_played_released", "Tell me when a leak I play a lot gets released (phone scrobbling)"],
-  ["collect_from_plays", "Add leaks I play to my collection (phone scrobbling)"],
+];
+// Only for people who use phone scrobbling in the Android app (they need
+// its plays), so only shown once a phone is linked.
+const FROM_PLAYS: [keyof Prefs, string][] = [
+  ["notify_played_released", "Tell me when a leak I play a lot gets released"],
+  ["collect_from_plays", "Add leaks I play to my collection"],
 ];
 
 export default function SettingsPage() {
@@ -59,6 +63,14 @@ export default function SettingsPage() {
   const isAdmin = useIsAdmin();
   const { theme, setTheme } = useTheme();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
+  // A phone linked for scrobbling (Android app), or this is the app.
+  const [hasPhone, setHasPhone] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    if (typeof window !== "undefined" && (window as unknown as { StaticCutsApp?: unknown }).StaticCutsApp) { setHasPhone(true); return; }
+    supabase.from("scrobble_keys").select("id").is("revoked_at", null).limit(1)
+      .then(({ data }) => setHasPhone(!!data?.length));
+  }, [user?.id]);
   const [me, setMe] = useState<Me | null>(null);
   const { style } = useProfileStyle(user?.id ?? "");
 
@@ -151,6 +163,12 @@ export default function SettingsPage() {
           {prefs && NOTIFY.map(([k, label]) => (
             <div key={k} className="st-row">
               <span className="st-row-text"><span>{label}</span></span>
+              <Switch on={prefs[k]} label={label} onChange={() => toggle(k)} />
+            </div>
+          ))}
+          {prefs && hasPhone && FROM_PLAYS.map(([k, label]) => (
+            <div key={k} className="st-row">
+              <span className="st-row-text"><span>{label}</span><small>From the songs your phone logs (Android app).</small></span>
               <Switch on={prefs[k]} label={label} onChange={() => toggle(k)} />
             </div>
           ))}

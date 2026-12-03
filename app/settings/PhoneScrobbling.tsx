@@ -97,8 +97,9 @@ export default function PhoneScrobbling() {
       <div className="st-conn" id="scrobbling">
         <span className="st-logo st-scrobble" aria-hidden="true">▶</span>
         <span className="st-conn-text">
-          <strong>Phone scrobbling</strong>
-          {!inApp && <span>In the Static-Cuts Android app, this logs every song you play on your phone (Spotify and local files too) to your account, so Unwrapped and Your listening count it all. <a className="text-link" href={APK}>Get the app</a></span>}
+          <strong>{inApp ? "Phone scrobbling" : "Static-Cuts for Android"}</strong>
+          {!inApp && <span><b>Android app only.</b> Logs every song you play on your phone (Spotify and local files too) so Unwrapped and Your listening count it all, plus instant notifications, now playing info, a home screen widget, Share to Static-Cuts and automatic Local Cuts.{" "}
+            {latest && latest.length > 0 ? <>Your phone is linked: change these in the app.</> : <a className="text-link" href={APK}>Get the app</a>}</span>}
           {inApp && !scrobbling && <span>Log every song you play on this phone, local files included. Android will ask you to give Static-Cuts notification access: that&apos;s how it sees what&apos;s playing (it never reads your notifications).</span>}
           {inApp && scrobbling && !status?.access && <span>Almost there: turn on notification access for Static-Cuts.</span>}
           {inApp && on && (

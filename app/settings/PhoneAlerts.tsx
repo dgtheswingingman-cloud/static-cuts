@@ -17,8 +17,11 @@ export default function PhoneAlerts() {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // In the Android app its own "Phone notifications" (Connections) does this.
+  const [inPhoneApp, setInPhoneApp] = useState(false);
 
   useEffect(() => {
+    if ((window as unknown as { StaticCutsApp?: unknown }).StaticCutsApp) { setInPhoneApp(true); return; }
     const ok = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     setSupported(ok);
     if (!ok) return;
@@ -64,16 +67,17 @@ export default function PhoneAlerts() {
     }
   }
 
+  if (inPhoneApp) return null;
   return (
     <div className="st-row">
       <span className="st-row-text">
-        <span>Phone alerts on this device</span>
-        <small>Your notifications pop up here even with the site closed. Turn it on for each device. iPhone: add the site to your Home Screen first (Share → Add to Home Screen).</small>
+        <span>Pop-up alerts on this device</span>
+        <small>Your notifications pop up on this computer or phone even with the site closed. Turn it on for each device. iPhone: add the site to your Home Screen first (Share → Add to Home Screen). In the Android app, use Phone notifications instead.</small>
         {message && <small className="st-msg">{message}</small>}
       </span>
       {supported === false
         ? <small className="st-na">Not available in this browser</small>
-        : <Switch on={on} label="Phone alerts on this device" disabled={busy || supported === null} onChange={on ? turnOff : turnOn} />}
+        : <Switch on={on} label="Pop-up alerts on this device" disabled={busy || supported === null} onChange={on ? turnOff : turnOn} />}
     </div>
   );
 }
