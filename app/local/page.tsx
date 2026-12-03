@@ -1112,13 +1112,15 @@ export default function LocalCutsPage() {
       {stage === "saving" && (
         <section className="lc-box lc-work">
           <div className="lc-work-head">
-            <h2 className="lc-h in">Saving your tidy copy</h2>
+            <h2 className="lc-h in">{replaceMode ? "Fixing your songs" : "Saving your tidy copy"}</h2>
             <span className="lc-count">{done.toLocaleString("en-GB")} <small>of</small> {total.toLocaleString("en-GB")}</span>
           </div>
           <div className="lc-bar"><span style={{ width: `${pct}%` }} /></div>
           <p className="lc-small">{finishing
             ? "Every song's written. Finishing the zip: your browser is moving it into place, which can take a few minutes for a big library. Keep this tab open."
-            : `${gb(size)} in all. Keep this tab open until it finishes.`}</p>
+            : `${gb(size)} in all. Keep this tab open until it finishes.`}
+            {/* Folders are done 200 songs at a time (3 Dec: "why is it saying 200?"). */}
+            {queued > 0 && <> Big folders are done 200 songs at a time: {queued.toLocaleString("en-GB")} more after this batch, carried on automatically.</>}</p>
         </section>
       )}
 
