@@ -19,7 +19,7 @@ function trackRow(t: any) {
 }
 const rpcs: Record<string, (p: any) => unknown> = {
   rpc_my_role: () => null,
-  rpc_my_premium: () => ({ premium: true }),
+  rpc_my_premium: () => ({ premium: !W.__nopremium }),
   rpc_match_my_songs: (p) => p.p_items.map((it: any, i: number) => {
     const a = byArtist.get(key(it.artist));
     const t = a && it.title ? arch.tracks.find((x) => x.artist_id === a.id && key(x.title) === key(it.title)) : null;
