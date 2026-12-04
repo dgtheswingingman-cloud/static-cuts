@@ -178,3 +178,61 @@
 .lc-run-done b { font-family: var(--font-anton), sans-serif; font-style: italic; text-transform: uppercase; font-size: 1.3rem; color: #22C55E; }
 .lc-run-done p { color: var(--bone); }
 .lc-run-done .inline-link-btn { align-self: flex-start; font-family: var(--font-mono), monospace; font-size: 0.76rem; }
+
+/* ===== Local Cuts in the app, redesigned (4 Dec, from the owner's mockups):
+   status chip, folder card, big green Go, running block, Done banner,
+   Summary card, See what changed, icon info boxes. ===== */
+.lc2 { gap: 14px; padding: 18px 16px; }
+.lc2-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border: 1.5px solid var(--hair-strong); border-radius: 8px; font-family: var(--font-anton), sans-serif; font-style: italic; text-transform: uppercase; font-size: 1.15rem; color: var(--bone); }
+.lc2-chip i { width: 10px; height: 10px; border-radius: 50%; background: #22C55E; box-shadow: 0 0 8px #22C55E; }
+.lc2-chip:not(.is-run):not(.is-done) { border-color: #22C55E; color: #22C55E; }
+.lc2-chip.is-run { border-color: #22C55E; color: #22C55E; }
+.lc2-chip.is-run i { animation: lc2-pulse 1.2s ease-in-out infinite; }
+.lc2-chip.is-done { border-color: #22C55E; color: #22C55E; }
+@keyframes lc2-pulse { 50% { opacity: 0.3; } }
+.lc2-folder { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.lc2-label { font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--bone); }
+.lc2-path-row { display: flex; gap: 8px; align-items: stretch; }
+.lc2-path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 6px; background: color-mix(in srgb, var(--bone) 5%, transparent); color: var(--bone); font-family: var(--font-mono), monospace; font-size: 0.8rem; }
+.lc2-path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc2-path svg { flex: none; color: var(--smoke); }
+.lc2-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; border: 1.5px solid var(--bone); border-radius: 6px; background: none; color: var(--bone); font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+.lc2-btn:disabled { opacity: 0.45; cursor: default; }
+.lc2-btn.lc2-accent { width: 100%; padding: 15px; border-color: var(--accent); background: var(--accent); color: var(--on-accent, #070707); font-size: 0.9rem; }
+.lc2-go { width: 100%; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 18px; border: 0; border-radius: 8px; background: #22E06B; color: #070707; font-family: var(--font-anton), sans-serif; font-style: italic; text-transform: uppercase; font-size: 2.2rem; line-height: 1; cursor: pointer; box-shadow: 0 0 24px color-mix(in srgb, #22E06B 30%, transparent); }
+.lc2-go:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.lc2-cap, .lc2-run p { margin: 0; text-align: center; font-family: var(--font-mono), monospace; font-size: 0.72rem; line-height: 1.6; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); }
+.lc2-run { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 6px 0; }
+.lc2-big { font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 1.9rem; line-height: 1.05; text-align: center; color: var(--bone); text-shadow: -2px 0 rgba(255, 51, 85, 0.6), 2px 0 rgba(34, 211, 238, 0.5); }
+.lc2-count { text-align: center; font-family: var(--font-mono), monospace; font-size: 1.3rem; color: var(--bone); }
+.lc2-count small { color: var(--smoke); font-size: 1rem; }
+.lc2-bar { height: 16px; border: 1.5px solid var(--hair-strong); border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--bone) 6%, transparent); }
+.lc2-bar span { display: block; height: 100%; background: #22E06B; border-radius: 999px; transition: width 0.4s ease; }
+.lc2-done { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1.5px solid #22C55E; border-radius: 8px; background: linear-gradient(100deg, color-mix(in srgb, #22C55E 14%, transparent), color-mix(in srgb, #22C55E 4%, transparent)); }
+.lc2-tick { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border: 2px solid #22C55E; border-radius: 10px; color: #22C55E; }
+.lc2-done b { font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 2rem; line-height: 1; color: var(--bone); }
+.lc2-done p { margin: 6px 0 0; font-family: var(--font-mono), monospace; font-size: 0.74rem; line-height: 1.5; letter-spacing: 0.06em; text-transform: uppercase; color: var(--bone); }
+.lc2-card { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; }
+.lc2-card h3 { margin: 0 0 6px; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 1.4rem; color: var(--bone); }
+.lc2-card-head { display: flex; justify-content: space-between; align-items: center; background: none; border: 0; padding: 0; color: var(--bone); cursor: pointer; text-align: left; }
+.lc2-card-head h3 { margin: 0; }
+.lc2-sum { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hair); font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--bone); }
+.lc2-sum b { font-size: 0.95rem; }
+.lc2-change { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--hair); }
+.lc2-change:first-of-type { margin-top: 8px; }
+.lc2-change b { font-family: var(--font-mono), monospace; font-size: 0.8rem; color: var(--bone); overflow-wrap: anywhere; }
+.lc2-change b span { color: var(--accent); }
+.lc2-change > span { font-family: var(--font-mono), monospace; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--smoke); }
+.lc2-more { align-self: flex-start; margin-top: 8px; font-family: var(--font-mono), monospace; font-size: 0.74rem; }
+.lc2-info { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1.5px solid var(--hair-strong); border-radius: 8px; font-family: var(--font-mono), monospace; font-size: 0.72rem; line-height: 1.6; letter-spacing: 0.05em; text-transform: uppercase; color: var(--bone); }
+.lc2-info svg { flex: none; }
+.lc2-info.lc2-tip { border-color: color-mix(in srgb, #22C55E 60%, transparent); }
+.lc2-info b { color: #22C55E; }
+.lc2-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 4px 4px; text-align: center; }
+.lc2-empty b { font-family: var(--font-mono), monospace; font-size: 1.15rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--bone); }
+.lc2-empty p { margin: 0 0 6px; font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); }
+.lc2-folder-icon { color: var(--bone); opacity: 0.85; }
+.lc2-lock { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 10px; text-align: center; border: 1.5px solid var(--hair-strong); border-radius: 8px; }
+.lc2-lock-tag { padding: 4px 12px; background: var(--accent); color: var(--on-accent, #070707); font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; transform: skewX(-8deg); }
+.lc2-lock b { font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 1.8rem; line-height: 1.05; color: var(--bone); }
+.lc2-lock p { margin: 0; font-family: var(--font-mono), monospace; font-size: 0.74rem; line-height: 1.6; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); }

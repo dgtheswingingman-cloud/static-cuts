@@ -8,10 +8,10 @@ async function open(ctx) {
   p.on("pageerror", (e) => p.errs.push(String(e)));
   await p.goto(B + "/local"); return p;
 }
-const go = (p) => p.getByRole("button", { name: "Go", exact: true });
+const go = (p) => p.getByRole("button", { name: "Go//", exact: true });
 async function runToDone(p, timeout = 300000) {
-  await p.locator(".lc-run-done").waitFor({ timeout });
-  return p.locator(".lc-run-done p").innerText();
+  await p.locator(".lc2-done").waitFor({ timeout });
+  return p.locator(".lc2-card").first().innerText();
 }
 (async () => {
   const which = process.argv[2];
@@ -34,7 +34,7 @@ async function runToDone(p, timeout = 300000) {
     console.log("closing the app at", (await stats()).writes, "writes");
     await p.close();
     p = await open(ctx);
-    console.log("reopened:", await p.locator(".lc-run, .lc-go").first().innerText().catch(() => "?"));
+    console.log("reopened:", await p.locator(".lc2-run, .lc2-go").first().innerText().catch(() => "?"));
     console.log("finished:", await runToDone(p), "| writes:", (await stats()).writes, "| errors:", p.errs.slice(0, 3));
   }
   if (which === "newsongs") {
@@ -47,7 +47,7 @@ async function runToDone(p, timeout = 300000) {
     console.log("finished:", await runToDone(p));
     // wait for any follow-up job
     await new Promise((r) => setTimeout(r, 4000));
-    console.log("after:", await p.locator(".lc-run-done p, .lc-run").first().innerText());
+    console.log("after:", await p.locator(".lc2-card, .lc-run").first().innerText());
   }
   await fetch(B + "/fs/dump");
   await br.close();

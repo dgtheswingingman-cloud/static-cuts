@@ -204,6 +204,15 @@ async function pool<T>(list: T[], n: number, job: (t: T, i: number) => Promise<v
   }));
 }
 
+function FolderIcon({ big }: { big?: boolean }) {
+  const z = big ? 64 : 20;
+  return (
+    <svg viewBox="0 0 24 24" width={z} height={z} aria-hidden="true" className={big ? "lc2-folder-icon" : undefined}>
+      <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function LocalCutsPage() {
   const { loading } = useAuth();
   const user = usePersonalUser();
@@ -816,7 +825,12 @@ export default function LocalCutsPage() {
   const runShared = useRef(0);  // details, songs and covers sent to the archive this run
   // The one progress bar (3 Dec: "link the folder, press go, it tells you when it's done").
   const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
-  const [lastRun, setLastRun] = useState<string | null>(null);
+  // The finished run: when, and how many of each (shown as the Summary card).
+  const [lastRun, setLastRun] = useState<{ when: string; rows: [string, number][] } | null>(null);
+  // Every song a run changed, for "See what changed" (the whole run, not just the last batch).
+  const runChanges = useRef<{ from: string; to: string; what: string }[]>([]);
+  const [changes, setChanges] = useState<{ from: string; to: string; what: string }[]>([]);
+  const [showAllChanges, setShowAllChanges] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
   const runSame = useRef(0);    // fixing: already had everything
   const runMissing = useRef(0); // fixing: not on the site, left as it was
@@ -945,6 +959,7 @@ export default function LocalCutsPage() {
         runMissing.current = 0;
         runUnchecked.current = 0;
         runShared.current = 0;
+        runChanges.current = [];
         runFull.current = false;
       }
       setTick((t) => t + 1);
@@ -1042,6 +1057,7 @@ export default function LocalCutsPage() {
                 title, artist: s0.artist ?? "", album: s0.album ?? null, albumArtist: null,
                 track: s0.track ?? null, year: s0.year?.slice(0, 4) ?? null, code: s0.code ?? null, cover }));
               if (!batchErr.current) { doneKeys.push(`${now.rel}|${now.size}`); markDone([`${now.rel}|${now.size}`], true); }
+              if (runChanges.current.length < 5000) runChanges.current.push({ from: keepName, to: `${title}${s0.artist ? ` · ${s0.artist}` : ""}`, what: "Cover added (not on Static-Cuts yet)" });
               fixedRels.current.add(now.rel);
             } else if ((s0.details?.hasCover || s0.details?.standInCover) && !batchErr.current) doneKeys.push(`${rel}|${s0.file.size}`);
             if (batchErr.current) runUnchecked.current++; else runMissing.current++;
@@ -1051,6 +1067,9 @@ export default function LocalCutsPage() {
           if (complete(o, rel, name)) { runSame.current++; doneKeys.push(`${rel}|${o.song.file.size}`); return; }
           const now = await inPlace.replace(rel, name, await blobFor(o, cache));
           fixed++;
+          if (runChanges.current.length < 5000) runChanges.current.push({
+            from: rel.split("/").pop() || rel, to: `${o.tags.title} · ${o.tags.artist}`,
+            what: o.kind === "claude" ? "Identified by Claude" : o.song.track_id ? "Details and cover from Static-Cuts" : "Tidied" });
           doneKeys.push(`${now.rel}|${now.size}`);
           // Straight away, so the folder watcher doesn't send the fixed file back.
           markDone([`${now.rel}|${now.size}`], true);
@@ -1113,8 +1132,18 @@ export default function LocalCutsPage() {
       ? `${line}. What changed is listed in the "Static-Cuts changes" folder.`
       : `${line}. They're in the "Static-Cuts" folder inside your library folder.`);
     setDeskMsg(null);
-    setLastRun(`${line}.`);
+    const rows: [string, number][] = [
+      [replaceMode ? "Fixed" : "Tidied", fixed],
+      ["Already had everything", runSame.current + runSkipped.current],
+      ["Not on Static-Cuts yet", runMissing.current],
+      ["Couldn't be checked (press Go again)", runUnchecked.current],
+      ["Couldn't be saved", failed],
+      ["Details sent to improve Static-Cuts", runShared.current],
+    ];
+    setLastRun({ when, rows: rows.filter(([k, n], i) => i === 0 || n > 0 || k.startsWith("Already")) });
+    setChanges(runChanges.current.slice());
     setShowChanges(false);
+    setShowAllChanges(false);
     setStage("saved");
   }
   useEffect(() => {
@@ -1200,73 +1229,118 @@ export default function LocalCutsPage() {
     ["none", "Shoota [Extended]"],
   ];
   const results = (stage === "ready" || stage === "saved") && plan.length > 0;
+  const goBlock = (
+    <>
+      <button className="lc2-go" disabled={!deskReady || busy} onClick={() => { setLastRun(null); tidyExisting(false); }}>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 4l14 8-14 8z" fill="currentColor" /></svg>Go//
+      </button>
+      {!lastRun && <p className="lc2-cap">Gives every song the right title, artist, album, cover and file name from Static-Cuts. Songs that already have everything are left alone, and new songs are done automatically.</p>}
+    </>
+  );
 
   return (
     <div className="wrap lc-page">
       <h1 className="detail-name page-title lc-title">Local Cuts</h1>
       <p className="lc-lead">
-        {desk ? "Your music folder, tidied with the details and covers from Static-Cuts, ready for Spotify Local Files."
+        {desk ? "Fix the songs in your Spotify local files."
           : busy ? "Working through your folder." : results ? "Your folder has been read, matched and tidied. Here's how it went."
           : "Drop in your own music folder and get back a tidy copy, ready for Spotify Local Files."}
       </p>
-      <div className="lc-promise"><span className="lc-sl" style={{ color: "#22C55E" }}>//</span> {desk && inPlace.can()
-        ? "Your music is never uploaded. Only the details and covers inside your files are changed, never the sound, and a list of every change is kept in the folder."
-        : "Your music is never uploaded. Originals never touched."}</div>
+      {!(desk && user) && <div className="lc-promise"><span className="lc-sl" style={{ color: "#22C55E" }}>//</span> Your music is never uploaded. Originals never touched.</div>}
       {!desk && (
         <div className="lc-promise"><span className="lc-sl" style={{ color: "#22D3EE" }}>//</span> Want it automatic? The <Link className="text-link" href="/desktop">desktop app</Link> tidies new songs as they land (Windows, premium).</div>
       )}
 
       {desk && user && (
-        <div className="lc-desk">
+        <div className="lc-desk lc2">
           {update && (
             <div className="lc-desk-update">
               <span>Version {update} of the app is ready.</span>
               <button className="lc-second" disabled={busy} onClick={() => desktop.installUpdate().catch((e) => setDeskErr(String(e)))}>Restart to update</button>
             </div>
           )}
-          <div className="lc-desk-title">Your music folder</div>
-          <div className="lc-desk-row lc-one">
-            <span>{folders?.watch ?? "Pick the folder Spotify uses for your local files."}</span>
-            <button className="lc-second" disabled={busy || !!prog} onClick={() => chooseFolder("watch")}>{folders?.watch ? "Change" : "Choose folder"}</button>
-          </div>
-          {/* Older desktop apps can't fix songs in place: they still make tidy copies. */}
-          {!inPlace.can() && <div className="lc-desk-row">
-            <b>Where the tidy copies go</b><span>{folders?.library ?? "Choose a different folder, e.g. a new \"Music library\" folder"}</span>
-            <button className="lc-second" disabled={busy || !!prog} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
-          </div>}
-
-          {!premium ? (
-            <p className="lc-desk-status">Local Cuts in the app is part of premium. <Link className="text-link" href="/premium">Go premium →</Link></p>
-          ) : prog ? (
-            <div className="lc-run">
-              <div className="lc-run-head"><b>{runFull.current ? "Working through your songs" : "Doing new and changed songs"}</b><span>{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</span></div>
-              <div className="lc-bar"><span style={{ width: `${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%` }} /></div>
-              {/* 3 Dec: Android pauses the page when you leave the app, so it can't promise to work in the background yet. */}
-              <p>{!onPhone ? "If it gets stopped, it picks up where it left off next time the app is open."
-                : phoneWork.background() ? "You can leave the app or lock your phone: it keeps going, with its progress in your notifications."
-                : "Keep the app open while it works (the screen stays on by itself). If you leave the app it pauses, and carries on where it left off when you come back. Update the app to let it keep going in the background."}</p>
+          {premium && !folders?.watch ? (
+            <div className="lc2-empty">
+              <FolderIcon big />
+              <b>No folder chosen yet</b>
+              <p>Pick the folder Spotify uses for your local files.</p>
+              <button className="lc2-btn lc2-accent" disabled={busy} onClick={() => chooseFolder("watch")}><FolderIcon /> Choose folder</button>
             </div>
-          ) : (
+          ) : premium && (
             <>
-              <button className="lc-save lc-go" disabled={!deskReady || busy} onClick={() => { setLastRun(null); tidyExisting(false); }}>Go</button>
-              {!lastRun && <p className="lc-desk-status">
-                {!deskReady
-                  ? "Choose your music folder first."
-                  : "Go works through every song in the folder and gives it the right title, artist, album, cover and file name from Static-Cuts. Songs that already have everything are left alone. Anything your files know that Static-Cuts doesn't is sent to improve it. New songs you add are done automatically."}
-              </p>}
+              <div className={`lc2-chip ${prog ? "is-run" : lastRun ? "is-done" : ""}`}>
+                <i aria-hidden="true" />{prog ? "Running" : lastRun ? "Done" : deskReady ? "Ready" : "Getting ready"}
+              </div>
+              <div className="lc2-folder">
+                <div className="lc2-label">Your music folder//</div>
+                <div className="lc2-path-row">
+                  <div className="lc2-path"><FolderIcon /><span>{folders?.watch}</span></div>
+                  <button className="lc2-btn" disabled={busy || !!prog} onClick={() => chooseFolder("watch")}>Change</button>
+                </div>
+                {/* Older desktop apps can't fix songs in place: they still make tidy copies. */}
+                {!inPlace.can() && <div className="lc2-path-row">
+                  <div className="lc2-path"><FolderIcon /><span>{folders?.library ?? "Where the tidy copies go"}</span></div>
+                  <button className="lc2-btn" disabled={busy || !!prog} onClick={() => chooseFolder("library")}>{folders?.library ? "Change" : "Choose"}</button>
+                </div>}
+              </div>
             </>
           )}
 
-          {lastRun && !prog && (
-            <div className="lc-run lc-run-done">
-              <b>Done</b>
-              <p>{lastRun}</p>
-              {plan.length > 0 && <button className="inline-link-btn" onClick={() => setShowChanges((v) => !v)}>{showChanges ? "Hide what changed" : "See what changed"}</button>}
+          {!premium ? (
+            <div className="lc2-lock">
+              <span className="lc2-lock-tag">Premium feature//</span>
+              <b>Upgrade to use Local Cuts</b>
+              <p>Your local files matched to the archive, with the right titles, artists, covers and release details.</p>
+              <Link className="lc2-btn lc2-accent" href="/premium">Go premium//</Link>
             </div>
+          ) : prog ? (
+            <div className="lc2-run">
+              <b className="lc2-big">{runFull.current ? "Working through your songs" : "Doing new and changed songs"}</b>
+              <div className="lc2-count">{prog.done.toLocaleString("en-GB")} <small>of</small> {prog.total.toLocaleString("en-GB")}</div>
+              <div className="lc2-bar"><span style={{ width: `${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%` }} /></div>
+              <p>{!onPhone ? "If it gets stopped, it picks up where it left off next time the app is open."
+                : phoneWork.background() ? "You can leave the app or lock your phone. Progress is in your notifications."
+                : "Keep the app open while it works. Update the app to let it keep going in the background."}</p>
+            </div>
+          ) : folders?.watch && !lastRun ? goBlock : null}
+
+          {lastRun && !prog && (
+            <>
+              <div className="lc2-done">
+                <span className="lc2-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 12.5l5 5L20 6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+                <div><b>Done//</b><p>Your songs have been checked and updated at {lastRun.when}.</p></div>
+              </div>
+              <div className="lc2-card">
+                <h3>Summary//</h3>
+                {lastRun.rows.map(([k, n]) => <div key={k} className="lc2-sum"><span>{k}</span><b>{n.toLocaleString("en-GB")}</b></div>)}
+              </div>
+              {changes.length > 0 && (
+                <div className="lc2-card">
+                  <button className="lc2-card-head" onClick={() => setShowChanges((v) => !v)} aria-expanded={showChanges}>
+                    <h3>See what changed//</h3><span aria-hidden="true">{showChanges ? "▴" : "▾"}</span>
+                  </button>
+                  {showChanges && <>
+                    {(showAllChanges ? changes : changes.slice(0, 40)).map((c, i) => (
+                      <div key={i} className="lc2-change"><b>{c.from} <span aria-hidden="true">→</span> {c.to}</b><span>{c.what}</span></div>
+                    ))}
+                    {!showAllChanges && changes.length > 40 && <button className="inline-link-btn lc2-more" onClick={() => setShowAllChanges(true)}>Show all {changes.length.toLocaleString("en-GB")}</button>}
+                  </>}
+                </div>
+              )}
+            </>
           )}
+          {premium && lastRun && !prog && folders?.watch && goBlock}
           {deskMsg && !prog && !lastRun && <p className="lc-desk-msg">{deskMsg}</p>}
           {deskErr && <p className="lc-desk-err">{deskErr}</p>}
-          {onPhone && <p className="lc-desk-ver">In Spotify, turn on Settings → Local files → Show audio files from this device.</p>}
+
+          <div className="lc2-info">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#22C55E" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /></svg>
+            <span>Your music is never uploaded. Only the details and covers inside your files are changed, never the sound.</span>
+          </div>
+          {onPhone && <div className="lc2-info lc2-tip">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1DB954" /><path d="M7 9.5c3.5-1 7-.7 10 1M7.5 12.5c3-.8 6-.5 8.5.9M8 15.3c2.4-.6 4.8-.4 6.8.7" fill="none" stroke="#070707" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            <span><b>Tip//</b> In Spotify, turn on Settings → Local files → Show audio files from this device.</span>
+          </div>}
           {!onPhone && <div className="lc-share">
             <span><b>Start with Windows</b>: open quietly in the tray when your computer starts, so new music is always tidied.</span>
             <Switch on={autostart} label="Start with Windows"
@@ -1373,7 +1447,7 @@ export default function LocalCutsPage() {
       )}
 
       {/* ------------------------------------------------------------- results */}
-      {results && (!desk || showChanges) && (
+      {results && !desk && (
         <>
           {stage === "saved" && saved && (
             <section className={`lc-box lc-saved ${saved.startsWith("Saving stopped") ? "bad" : ""}`}>
