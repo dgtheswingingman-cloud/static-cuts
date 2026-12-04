@@ -62,7 +62,7 @@ export const TOOLS: Tool[] = [
     name: "get_research_plan",
     title: "Get artists to research",
     description:
-      "Returns the next batch (default 8) of the user's CURRENT followed artists on Static-Cuts in priority order (shared queue). Research " +
+      "Returns the next batch (default 3) of the user's CURRENT followed artists on Static-Cuts in priority order (shared queue). Research " +
       "the ones with due = true; due = false means checked recently or quiet lately, so skip unless you have time. " +
       "why says what put the artist in the queue. " +
       "Research is shared by everyone using Static-Cuts, so each artist says what's already covered: " +
@@ -75,12 +75,12 @@ export const TOOLS: Tool[] = [
     inputSchema: {
       type: "object",
       properties: {
-        limit: { type: "integer", minimum: 1, maximum: 25, description: "Max artists to return (default 8). After finish_run, call again for the next batch." },
+        limit: { type: "integer", minimum: 1, maximum: 25, description: "Max artists to return (default 3). After finish_run, call again for the next batch." },
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: (db, args) => rpc(db, "rpc_research_plan", { p_limit: args.limit ?? 8 }),
+    run: (db, args) => rpc(db, "rpc_research_plan", { p_limit: args.limit ?? 3 }),
   },
   {
     name: "check_candidate",
@@ -607,6 +607,9 @@ export const SERVER_INSTRUCTIONS = [
   "   Research is shared across all users. Don't redo it: only look for news on or after each artist's",
   "   search_since date (null = full sweep), and skip songs listed in recently_added, already_handled",
   "   and open_discoveries without checking them.",
+  "Work ONE artist at a time and save as you go: research it, check_candidates, submit, then finish_run for that",
+  "   artist before starting the next. A run that is cut short then still counts. If a search fails, note it and",
+  "   move on to the next artist; never stop the whole run because one step failed.",
   "2. Research each artist: official sources first, then release databases and music press, then community",
   "   sources (artist subreddits, leak/unreleased trackers, fan archives). Underground material often appears",
   "   in community sources before Spotify or Apple index it -- that is fine, report it with lower confidence.",

@@ -2,7 +2,7 @@
 // detailed rules live in the MCP server's instructions and tool
 // descriptions, so they stay in sync with the code.
 
-export const ROUTINE_PROMPT = `Use the Static-Cuts connector to keep my followed artists up to date. Work in two parts, A then B, and stop when you run out of time.
+export const ROUTINE_PROMPT = `Use the Static-Cuts connector to keep my followed artists up to date. Work in two parts, A then B, and stop when you run out of time. Do one artist at a time and save as you go (step 4 and 6 for that artist before the next), so a run that is cut short still counts. If a search or tool call fails, skip that artist and carry on.
 
 A. NEWS (only artists that are due)
 1. Call get_review_status once: never resend anything it shows as rejected or dismissed.
@@ -10,7 +10,7 @@ A. NEWS (only artists that are due)
 3. Watch-list songs: report when one changes status. needs_status songs: find out what they are.
 4. Check all of an artist's finds in one check_candidates call, then submit_discovery only for verdict new or known_status_changed (or open_discovery with a different source). Versions: original title as title, the version as version_hint. Features on someone else's song: their name as main_artist_name. Released songs: include the Spotify track link.
 5. Shows, tours, festival slots and merch drops you come across: submit_announcement (one per tour).
-6. finish_run with every artist_id you researched, even with nothing new.
+6. finish_run for that artist (even with nothing new), then go to the next one. When the batch is done, call get_research_plan again for more.
 
 B. CATALOGUE (whenever A has nothing due, or you have time left)
 7. Call get_catalogue_backlog. For each song: needs status -> submit_discovery what you can prove; needs link -> suggest_link; needs details -> suggest_details with the page that shows them (for leaks: the leak_date and the album or era); needs cover -> suggest_cover with the picture's direct link and the page it's on (only art really used for that song). Wrong filled-in detail -> suggest_details with replace = true and why in notes. recheck items -> only resubmit with new evidence.
