@@ -21,6 +21,13 @@ import LastfmLink from "./LastfmLink";
 import PhoneScrobbling from "./PhoneScrobbling";
 import Switch from "./Switch";
 import AdminModeSwitch from "./AdminModeSwitch";
+import "../styles/settings.css";
+
+// Sections, in order, for "Jump to section" (phone) and the side menu (computer).
+const SECTIONS: [string, string][] = [
+  ["account", "Account"], ["appearance", "Appearance"], ["notifications", "Notifications"],
+  ["privacy", "Privacy"], ["connections", "Connections"], ["data", "Your data"],
+];
 
 type Prefs = {
   show_completion_pct: boolean;
@@ -108,13 +115,27 @@ export default function SettingsPage() {
   const since = me?.created_at ? new Date(me.created_at).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : null;
   const accent = style?.premium ? style.accent ?? null : null;
   const H = ({ children }: { children: string }) => <h2 className="nw-h st-h">{children}<span>//</span></h2>;
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <div className="wrap st-page">
       <h1 className="ls-title st-title">SETTINGS<span>//</span></h1>
 
+      {/* 4 Dec redesign (owner's mockups): jump menu on phones, side menu on computers. */}
+      <label className="st-jump">
+        <span className="sr-only">Jump to section</span>
+        <select value="" onChange={(e) => { if (e.target.value) jump(e.target.value); }} aria-label="Jump to section">
+          <option value="">Jump to section</option>
+          {SECTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+
+      <div className="st-layout">
+      <nav className="st-nav" aria-label="Settings sections">
+        {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); jump(id); }}>{label}</a>)}
+      </nav>
       <div className="st-grid">
-        <section className="nw-panel st-box">
+        <section className="nw-panel st-box" id="account">
           <H>Account</H>
           <div className="st-account">
             {me?.avatar_url
@@ -133,10 +154,13 @@ export default function SettingsPage() {
               <small className="st-value">{user.email}</small>
             </div>
           )}
-          <button className="st-btn st-wide" onClick={logOut}>Log out//</button>
+          <button className="st-btn st-wide st-btn-danger st-logout" onClick={logOut}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            Log out//
+          </button>
         </section>
 
-        <section className="nw-panel st-box">
+        <section className="nw-panel st-box" id="appearance">
           <H>Appearance</H>
           <div className="st-row">
             <span className="st-row-text"><span>Theme</span></span>
@@ -175,7 +199,7 @@ export default function SettingsPage() {
           <small className="st-foot">Alerts per artist (instant / daily / off) are set with the bell on each artist page. &ldquo;Remind me&rdquo; on the release radar always notifies you.</small>
         </section>
 
-        <section className="nw-panel st-box">
+        <section className="nw-panel st-box" id="privacy">
           <H>Privacy</H>
           {prefs && PRIVACY.map(([k, label]) => (
             <div key={k} className="st-row">
@@ -186,7 +210,7 @@ export default function SettingsPage() {
           <small className="st-foot">Nothing is public until you turn it on. Friends always see everything.</small>
         </section>
 
-        <section className="nw-panel st-box st-full">
+        <section className="nw-panel st-box st-full st-connections" id="connections">
           <H>Connections</H>
           <SpotifySync />
           <Link href="/library#export" className="st-link-row">
@@ -202,12 +226,13 @@ export default function SettingsPage() {
           {user && <ChatGPTRoutine userId={user.id} />}
         </section>
 
-        <section className="nw-panel st-box st-full">
+        <section className="nw-panel st-box st-full st-data" id="data">
           <H>Your data</H>
           <YourData />
         </section>
 
         <AdminModeSwitch />
+      </div>
       </div>
     </div>
   );
