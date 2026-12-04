@@ -89,8 +89,13 @@ class PlayListener : NotificationListenerService() {
         }
     }
 
+    // Videos, browsers and social apps aren't music (4 Dec: YouTube videos were
+    // being logged as plays). YouTube Music still counts.
+    private val notMusic = Regex("^(com\\.google\\.android\\.youtube(\\.tv|\\.tvkids)?|com\\.google\\.android\\.apps\\.youtube\\.(kids|creator)|com\\.android\\.chrome|com\\.chrome\\..*|org\\.mozilla\\..*|com\\.sec\\.android\\.app\\.sbrowser|com\\.microsoft\\.emmx|com\\.opera\\..*|com\\.brave\\.browser|com\\.duckduckgo\\..*|com\\.netflix\\..*|tv\\.twitch\\..*|com\\.zhiliaoapp\\.musically|com\\.ss\\.android\\.ugc\\..*|com\\.instagram\\..*|com\\.facebook\\..*|com\\.twitter\\.android|com\\.reddit\\.frontpage|com\\.snapchat\\.android|com\\.discord|com\\.amazon\\.avod\\..*|com\\.disney\\..*|com\\.google\\.android\\.apps\\.photos|com\\.google\\.android\\.videos|com\\.whatsapp)$", RegexOption.IGNORE_CASE)
+
     private fun changed(c: MediaController) {
         val app = c.packageName
+        if (notMusic.matches(app)) return
         val md = c.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
         val artist = (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
