@@ -1,12 +1,14 @@
 "use client";
 import "../styles/wrapped.css";
 
-// Your year, unwrapped: full-screen story slides from your Last.fm plays,
-// styled as Static-Cuts breaking into the year-end recap. Each slide is the
-// actual share picture, so what you see is what you share. Tap (or press
-// →) to go on, ← to go back.
+// Your year, unwrapped: full-screen story slides from your plays, styled as
+// Static-Cuts breaking into the year-end recap. The slides animate in the
+// page (Story.tsx) and move on by themselves; each one's share picture is
+// drawn in the background. Tap (or →) to go on, the left side (or ←) to go
+// back, hold to pause.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import Story, { storyPlan } from "./Story";
 import { createPortal } from "react-dom";
 import { shareBlob, yearDeepCut, yearHijack, yearMissed, yearMissingOut, yearOffGrid, yearOnRepeat, yearSummary, type ListeningData } from "../components/cards";
 
@@ -49,51 +51,77 @@ export function useSlides(data: ListeningData | null) {
   return slides;
 }
 
+// How long each slide shows before moving on (the last one stays).
+const SLIDE_MS = 8000;
+
 export default function Wrapped({ data, slides, onClose }: { data: ListeningData; slides: Slide[] | null; onClose: () => void }) {
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState(false);
   const review = data;
+  const plan = storyPlan(data);
+  const total = plan.length;
+  const name = plan[Math.min(i, total - 1)];
+  const last = i >= total - 1;
+  const next = () => setI((x) => Math.min(x + 1, total - 1));
+  const prev = () => setI((x) => Math.max(x - 1, 0));
 
-  const total = slides?.length ?? 0;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") setI((x) => Math.min(x + 1, Math.max(0, total - 1)));
-      if (e.key === "ArrowLeft") setI((x) => Math.max(x - 1, 0));
+      if (e.key === "ArrowRight") next();
+      if (e.key === "ArrowLeft") prev();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total, onClose]);
 
-  const s = slides?.[i];
+  // Hold to pause, tap the left third to go back, the rest to go on.
+  const down = useRef<{ at: number; x: number } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function onDown(e: RPointerEvent) {
+    down.current = { at: Date.now(), x: e.clientX };
+    holdTimer.current = setTimeout(() => setHeld(true), 220);
+  }
+  function onUp(e: RPointerEvent) {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    const d = down.current; down.current = null;
+    const wasHeld = held; setHeld(false);
+    if (!d || wasHeld || Date.now() - d.at > 400) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (e.clientX - r.left < r.width / 3) prev(); else next();
+  }
+
+  // The share picture for this slide (made in the background).
+  const s = slides?.find((x) => x.name === name);
   async function share() {
     if (!s) return;
     setBusy(true);
     await shareBlob(s.blob, `static-cuts-${review.year}-${s.name}`, `My ${review.year}, unwrapped by Static-Cuts//`);
     setBusy(false);
   }
+  const paused = held || busy;
 
   // On top of everything (the side menu included).
   return createPortal(
-    <div className="wrapped" role="dialog" aria-label={`Your ${review.year}`}>
+    <div className="wrapped wrapped-story" role="dialog" aria-label={`Your ${review.year}`}>
       <div className="wrapped-bars">
-        {(slides ?? [null]).map((_, k) => <span key={k} className={k <= i ? "on" : ""} />)}
+        {plan.map((_, k) => (
+          <span key={k} className={k < i ? "on" : ""}>
+            {k === i && <i key={i} className={`wr-fill${paused ? " paused" : ""}`}
+              style={{ animationDuration: `${SLIDE_MS}ms` }} onAnimationEnd={() => { if (!last) next(); }} />}
+          </span>
+        ))}
       </div>
       <button className="wrapped-close" aria-label="Close" onClick={onClose}>×</button>
-      <div className="wrapped-slide wrapped-pic"
-        onClick={(e) => {
-          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          if (e.clientX - r.left < r.width / 3) setI((x) => Math.max(x - 1, 0));
-          else setI((x) => Math.min(x + 1, Math.max(0, total - 1)));
-        }}>
-        {s
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={s.url} alt={`Your ${review.year}: ${s.name}`} />
-          : <div className="wrapped-note">Making your year…</div>}
+      <div className="wrapped-slide wrapped-stage" onPointerDown={onDown} onPointerUp={onUp}
+        onPointerCancel={() => { setHeld(false); down.current = null; }} onContextMenu={(e) => e.preventDefault()}>
+        <Story key={name} name={name} data={data} paused={paused} />
       </div>
       <div className="wrapped-foot">
-        <button className="tab" disabled={busy || !s} onClick={share}>{busy ? "…" : "Share this slide//"}</button>
-        <span className="comment-meta">{total ? `${i + 1} / ${total}` : ""}</span>
+        <button className="tab" disabled={busy || !s} onClick={share}>{busy ? "…" : s ? "Share this slide//" : "Making picture…"}</button>
+        <span className="comment-meta">{i + 1} / {total}</span>
       </div>
     </div>,
     document.body,
