@@ -2,6 +2,8 @@
 //
 // Finds Spotify links for songs that don't have one. Run by a timer only
 // (every 5 minutes, at most 3 calls to Spotify each time):
+//   0. Songs people played that aren't on the site (import suggestions from
+//      plays): one search a run; same artist and title on Spotify fills it in.
 //   1. Artists with a Spotify profile: reads their releases (one call per
 //      page of releases, then up to 20 releases per call) and matches every
 //      song on each release to the archive by title. Much cheaper than
@@ -261,6 +263,36 @@ Deno.serve(async (req) => {
     let retryAfterSeconds = 0;
     const releases = { listed: 0, read: 0, matched: 0, linksChecked: 0, imported: 0 };
 
+    // 0. Songs people played that aren't on the site (owner, 4 Dec): one
+    // search per run. Found on Spotify by the same artist with the same
+    // title -> filled in as released with the link, ready to approve. Not
+    // found -> marked as a possible leak or local file. A person approves.
+    const plays = { checked: 0, onSpotify: 0 };
+    {
+      const { data: finds } = await supabase.rpc("sc_play_finds_next", { p_limit: 1 });
+      for (const f of ((finds ?? []) as { id: string; title: string; artist: string }[])) {
+        if (calls >= MAX_CALLS || rateLimited || (await spotifyTickets(1)) < 1) break;
+        calls++;
+        const title = f.title.replace(/\s*[\(\[](feat|ft|with)\.?\s[^\)\]]*[\)\]]/gi, "").trim();
+        const got = await spotifyGet(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(`track:${title} artist:${f.artist}`)}`, token);
+        if (got.status === 429) { rateLimited = true; break; }
+        if (!got.ok) break;
+        plays.checked++;
+        const items: any[] = got.body?.tracks?.items ?? [];
+        // Same title, and the archive's artist is the song's main artist on Spotify.
+        const best = items.find((i) => norm(i?.name || "") === norm(title) && norm(i?.artists?.[0]?.name || "") === norm(f.artist));
+        const others = best ? (best.artists ?? []).slice(1).map((a: any) => a?.name).filter(Boolean).join(", ") : "";
+        const { data: onSpotify } = await supabase.rpc("sc_play_find_checked", {
+          p_id: f.id,
+          p_url: best?.external_urls?.spotify ?? null,
+          p_album: best && best.album?.album_type !== "compilation" ? best.album?.name ?? null : null,
+          p_release_date: best?.album?.release_date_precision === "day" ? best.album.release_date : null,
+          p_featuring: others || null,
+        });
+        if (onSpotify) plays.onSpotify++;
+      }
+    }
+
     // 1. Artists' releases first: the cheapest way to match songs.
     while (calls < MAX_CALLS && !rateLimited) {
       const { data: work } = await supabase.rpc("sc_spotify_album_next");
@@ -430,7 +462,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ done: false, calls, releases, checked, matched, rateLimited, retryAfterSeconds }),
+      JSON.stringify({ done: false, calls, plays, releases, checked, matched, rateLimited, retryAfterSeconds }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (e) {

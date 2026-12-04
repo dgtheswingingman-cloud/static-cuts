@@ -23,7 +23,7 @@ type Suggestion = {
   album: string | null;
   release_date: string | null;
   main_artist_name: string | null;
-  extra: { listeners?: number; playcount?: number; pageviews?: number; featuring?: string | null; already_on_page?: string; length_sec?: number; producers?: string } | null;
+  extra: { plays?: number; spotify_checked?: string; listen_url?: string; listeners?: number; playcount?: number; pageviews?: number; featuring?: string | null; already_on_page?: string; length_sec?: number; producers?: string } | null;
   created_at?: string;
   version_of?: string | null;
   decided_at?: string | null;
@@ -381,6 +381,11 @@ export default function ImportReviewPage() {
                   <ModTag>{s.extra.already_on_page === "yes" ? "already on the site" : `already on the site as “${s.extra.already_on_page}”`}</ModTag>
                 )}
                 {view === "dismissed" && s.decided_at && <span>dismissed {new Date(s.decided_at).toLocaleDateString("en-GB")}</span>}
+                {/* Songs people played that aren't on the site (4 Dec): checked on Spotify once. */}
+                {s.source === "plays" && s.extra?.plays != null && <span>played {s.extra.plays.toLocaleString("en-GB")} time{s.extra.plays === 1 ? "" : "s"}</span>}
+                {s.source === "plays" && s.extra?.spotify_checked && (s.extra.listen_url
+                  ? <ModTag kind="good">on Spotify</ModTag>
+                  : <ModTag kind="warn">not on Spotify: a local file, maybe a leak</ModTag>)}
                 {s.extra?.listeners != null && <span>{s.extra.listeners.toLocaleString("en-GB")} listeners</span>}
                 {s.extra?.pageviews != null && <span>{s.extra.pageviews.toLocaleString("en-GB")} views</span>}
               </>}
