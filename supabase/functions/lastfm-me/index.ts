@@ -130,6 +130,26 @@ Deno.serve(async (req) => {
     recent.forEach((t) => addArtist(t.artist, 1));
     rawArtists = [...artistMap.values()].sort((a, b) => b.plays - a.plays).slice(0, 50);
     }
+    // Songs by several artists ("Sematary & Ghost Mountain") arrive as one
+    // artist name. Each artist gets the plays on their own, unless the whole
+    // name is an artist on the site, or none of the parts are (so names like
+    // "Tyler, The Creator" stay whole).
+    const SPLIT = /\s*(?:,|&|;|\/|\s[xX]\s|\sand\s|\swith\s|\bfeat\.?\s|\bft\.?\s)\s*/i;
+    const partsOf = (n: string) => n.split(SPLIT).map((x) => x.trim()).filter(Boolean);
+    const names = [...new Set(rawArtists.flatMap((a) => [a.name, ...partsOf(a.name)]))];
+    const { data: nameHits, error: nErr } = await me.rpc("rpc_match_artists", { p_names: names });
+    if (nErr) throw new Error(nErr.message);
+    const onSite = new Set(names.filter((_, i) => ((nameHits ?? []) as any[])[i]?.artist_id).map((x) => x.toLowerCase()));
+    const split = new Map<string, { name: string; plays: number }>();
+    for (const a of rawArtists) {
+      const parts = partsOf(a.name);
+      const each = parts.length > 1 && !onSite.has(a.name.toLowerCase()) && parts.some((x) => onSite.has(x.toLowerCase())) ? parts : [a.name];
+      for (const n of each) {
+        const x = split.get(n.toLowerCase()) ?? { name: n, plays: 0 };
+        x.plays += a.plays; split.set(n.toLowerCase(), x);
+      }
+    }
+    rawArtists = [...split.values()].sort((a, b) => b.plays - a.plays).slice(0, 50);
     const { data: matched, error: mErr } = await me.rpc("rpc_match_my_songs", {
       p_items: rawTracks.map((t) => ({ artist: t.artist, title: t.title })), p_artist_id: null,
     });
