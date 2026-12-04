@@ -258,8 +258,8 @@ object LocalFolders {
         val waiting = pending(ctx).length()
         if (notify && waiting > 0) {
             Notifier.post(ctx, Notifier.LOCAL_ID, Notifier.LOCAL,
-                "$waiting new song${if (waiting == 1) "" else "s"} to tidy",
-                "Open Static-Cuts to tidy them into your library.", "/local")
+                "$waiting new song${if (waiting == 1) "" else "s"} to fix",
+                "Open Static-Cuts and they're fixed right where they are.", "/local")
         }
         return fresh.size
     }
