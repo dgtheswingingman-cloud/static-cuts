@@ -10,6 +10,7 @@ import "../styles/listening.css";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { thumb } from "@/lib/thumb";
 import { useAuth } from "../AuthProvider";
 import { useIsAdmin, usePersonalUser } from "../useIsAdmin";
 import { AdminModePage } from "../components/AdminModeNote";
@@ -111,7 +112,7 @@ export default function ListeningPage() {
   const notFollowed = (data?.artists ?? []).filter((a) => a.artist_id && !a.following).map((a) => a.artist_id!);
   const n = (x: number) => x.toLocaleString("en-GB");
 
-  const img = (u: string | null | undefined) => (u ? `/api/img?u=${encodeURIComponent(u)}` : null);
+  const img = (u: string | null | undefined, size = 250) => thumb(u, size) ?? null;
   const topArtist = data?.artists.find((a) => a.artist_id) ?? data?.artists[0];
   const topSong = data?.tracks[0];
   const Pic = ({ src, alt, round }: { src: string | null; alt: string; round?: boolean }) => (
@@ -157,7 +158,7 @@ export default function ListeningPage() {
             <div className="ls-hero">
               {topArtist && (
                 <Link href={topArtist.artist_id ? `/artist/${topArtist.artist_id}` : "#"} className="ls-top-artist">
-                  {topArtist.artist_id && photos[topArtist.artist_id] && <img src={img(photos[topArtist.artist_id])!} alt="" />}
+                  {topArtist.artist_id && photos[topArtist.artist_id] && <img src={img(photos[topArtist.artist_id], 1000)!} alt="" />}
                   <span className="ls-tag">Top artist//</span>
                   <b>{topArtist.name}</b>
                   <span className="ls-plays">{n(topArtist.plays)} plays</span>
