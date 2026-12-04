@@ -1,0 +1,58 @@
+/* Your listening (4 Dec redesign, from the owner's mockups): top artist and
+   #1 song hero, lists with pictures, one button style for follow / collect. */
+.ls-page { padding-bottom: 90px; }
+.ls-title { margin-bottom: 4px !important; }
+.ls-sub { margin: 0 0 16px; font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--smoke); }
+.ls-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 10px; }
+.ls-seg { margin: 0; }
+.ls-from { margin: 0 0 16px; font-family: var(--font-mono), monospace; font-size: 0.72rem; line-height: 1.6; color: var(--smoke); }
+
+.ls-hero { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-bottom: 14px; }
+.ls-top-artist { position: relative; min-height: 220px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 16px; border: 1.5px solid var(--hair-strong); border-radius: 8px; overflow: hidden; color: var(--bone); text-decoration: none; background: color-mix(in srgb, var(--bone) 5%, var(--void)); }
+.ls-top-artist img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.1); opacity: 0.7; }
+.ls-top-artist::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(7, 7, 7, 0.95), rgba(7, 7, 7, 0.1) 70%); }
+.ls-top-artist > *:not(img) { position: relative; z-index: 1; }
+.ls-tag { align-self: flex-start; padding: 3px 8px; background: var(--accent); color: var(--on-accent, #070707); font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.ls-top-artist b { font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: clamp(2.2rem, 9vw, 3.6rem); line-height: 0.95; text-shadow: -2px 0 rgba(255, 51, 85, 0.6), 2px 0 rgba(34, 211, 238, 0.5); overflow-wrap: anywhere; }
+.ls-plays { font-family: var(--font-mono), monospace; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bone); }
+.ls-top-song { display: flex; gap: 14px; align-items: center; padding: 14px; border: 1.5px solid var(--hair-strong); border-radius: 8px; color: var(--bone); text-decoration: none; background: color-mix(in srgb, var(--void) 80%, transparent); }
+.ls-top-song .ls-pic { width: 112px; height: 112px; }
+.ls-top-song-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ls-top-song-text b { font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 1.8rem; line-height: 1; overflow-wrap: anywhere; }
+.ls-top-song-text > span:not(.ls-tag) { font-family: var(--font-mono), monospace; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--smoke); }
+.ls-top-song-text .ls-plays { color: var(--bone) !important; }
+
+.ls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.ls-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ls-box { border: 1.5px solid var(--hair-strong); border-radius: 8px; padding: 12px 14px; background: color-mix(in srgb, var(--void) 80%, transparent); min-width: 0; }
+.ls-box-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hair); }
+.ls-box-head h2 { margin: 0; font-family: var(--font-anton), sans-serif; font-style: italic; font-weight: 400; text-transform: uppercase; font-size: 1.5rem; color: var(--bone); }
+.ls-box-head h2::after { content: "//"; color: var(--accent); margin-left: 2px; }
+.ls-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.ls-row:last-child { border-bottom: none; }
+.ls-row.off { opacity: 0.55; }
+.ls-rank { flex: none; width: 22px; font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.82rem; color: var(--bone); }
+.ls-pic { flex: none; width: 46px; height: 46px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--bone) 8%, var(--void)); color: var(--smoke); font-family: var(--font-anton), sans-serif; font-size: 1.2rem; }
+.ls-pic img { width: 100%; height: 100%; object-fit: cover; }
+.ls-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ls-main b { font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.84rem; text-transform: uppercase; color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ls-main a { color: inherit; text-decoration: none; }
+.ls-main > span { font-family: var(--font-mono), monospace; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-ago { flex: none; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono), monospace; font-size: 0.68rem; text-transform: uppercase; color: var(--smoke); }
+.ls-ago i { width: 7px; height: 7px; border-radius: 50%; background: #22C55E; }
+.ls-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 7px 10px; border: 1.5px solid var(--bone); border-radius: 4px; background: none; color: var(--bone); font-family: var(--font-mono), monospace; font-weight: 700; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.ls-btn:hover { border-color: var(--accent); }
+.ls-btn.is-on { border-color: #22C55E; color: #22C55E; cursor: default; }
+.ls-off { flex: none; font-family: var(--font-mono), monospace; font-size: 0.64rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--smoke); }
+
+.ls-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 18px; text-align: center; border: 1.5px solid var(--hair-strong); border-radius: 8px; color: var(--bone); }
+.ls-empty p { margin: 0; font-family: var(--font-mono), monospace; font-size: 0.78rem; line-height: 1.7; letter-spacing: 0.06em; text-transform: uppercase; }
+.ls-empty span { font-family: var(--font-mono), monospace; font-size: 0.7rem; line-height: 1.6; color: var(--smoke); }
+.ls-cta { width: 100%; max-width: 360px; padding: 14px; border-radius: 6px; background: var(--accent); color: var(--on-accent, #070707); font-family: var(--font-mono), monospace; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; }
+
+@media (max-width: 1000px) { .ls-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ls-grid.three > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 720px) {
+  .ls-hero, .ls-grid, .ls-grid.three { grid-template-columns: 1fr; }
+  .ls-top-artist { min-height: 190px; }
+  .ls-top-song .ls-pic { width: 96px; height: 96px; }
+}

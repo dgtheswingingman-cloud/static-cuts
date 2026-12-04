@@ -1,5 +1,6 @@
 "use client";
 import "../styles/pages.css";
+import "../styles/listening.css";
 
 // Your listening: your most-played songs and artists, matched to the archive:
 // collect songs or follow artists in a tap. From your linked Last.fm, or from
@@ -38,6 +39,9 @@ export default function ListeningPage() {
   // Plays from the app: whether there are any, and the latest few.
   const [recent, setRecent] = useState<Recent | null>(null);
   const [source, setSource] = useState<Source | null>(null);
+  // Pictures for the lists (4 Dec redesign): artist photos and song covers.
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [covers, setCovers] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!user) return;
@@ -74,6 +78,17 @@ export default function ListeningPage() {
     }).finally(() => setBusy(false));
   }, [username, period, source, session?.access_token]);
 
+  useEffect(() => {
+    if (!data) return;
+    const aids = data.artists.map((a) => a.artist_id).filter((x): x is string => !!x && !photos[x]);
+    const tids = data.tracks.map((t) => t.track_id).filter((x): x is string => !!x && !covers[x]);
+    if (aids.length) supabase.from("artists").select("id, image_url").in("id", aids).then(({ data: r }) =>
+      setPhotos((m) => ({ ...m, ...Object.fromEntries(((r ?? []) as { id: string; image_url: string | null }[]).filter((x) => x.image_url).map((x) => [x.id, x.image_url!])) })));
+    if (tids.length) supabase.rpc("rpc_track_covers", { p_ids: tids }).then(({ data: r }) =>
+      setCovers((m) => ({ ...m, ...Object.fromEntries(((r ?? []) as { id: string; url: string | null }[]).filter((x) => x.url).map((x) => [x.id, x.url!])) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   async function collect(ids: string[]) {
     const { error: err } = await supabase.rpc("rpc_collect_many", { p_track_ids: ids });
     if (err) { setError(err.message); return; }
@@ -95,87 +110,122 @@ export default function ListeningPage() {
   const notCollected = here.filter((t) => !t.owned).map((t) => t.track_id!) ;
   const notFollowed = (data?.artists ?? []).filter((a) => a.artist_id && !a.following).map((a) => a.artist_id!);
   const n = (x: number) => x.toLocaleString("en-GB");
-  const topPlays = Math.max(1, ...(data?.tracks ?? []).map((t) => t.plays));
+
+  const img = (u: string | null | undefined) => (u ? `/api/img?u=${encodeURIComponent(u)}` : null);
+  const topArtist = data?.artists.find((a) => a.artist_id) ?? data?.artists[0];
+  const topSong = data?.tracks[0];
+  const Pic = ({ src, alt, round }: { src: string | null; alt: string; round?: boolean }) => (
+    <span className={`ls-pic${round ? " round" : ""}`}>{src ? <img src={src} alt={alt} loading="lazy" /> : <span aria-hidden="true">{alt.slice(0, 1)}</span>}</span>
+  );
 
   return (
-    <div className="wrap pg-page">
-      <h1 className="detail-name page-title pg-title">Your listening</h1>
+    <div className="wrap pg-page ls-page">
+      <h1 className="detail-name page-title pg-title ls-title">Your listening</h1>
+      <p className="ls-sub">Your plays, matched to the archive.</p>
       {username === null && recent !== null && !hasPhone && (
-        <section className="pg-box pg-empty">
-          <h2>Link Last.fm</h2>
-          <p>Add your Last.fm username in Settings to see your most-played songs and artists here, matched to the archive.
-            On Android, the Static-Cuts app can log your plays itself, local files included (Settings → Phone scrobbling). Only you see this page.</p>
-          <Link href="/settings#lastfm" className="st-btn">Open Settings →</Link>
+        <section className="ls-empty">
+          <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect x="6" y="14" width="52" height="38" rx="5" fill="none" stroke="currentColor" strokeWidth="2.5" /><path d="M24 6l8 8 8-8M14 58h36" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /><path d="M14 24h12M30 30h20M14 36h22M18 44h28" stroke="currentColor" strokeWidth="2" opacity="0.5" /></svg>
+          <p>Link Last.fm to see your plays, top artists and songs, matched to the archive. Only you see this page.</p>
+          <Link href="/settings#lastfm" className="ls-cta">Link Last.fm</Link>
+          <span>On Android, the Static-Cuts app can log your plays itself, local files included (Settings → Phone scrobbling).</span>
         </section>
       )}
       {source && (source === "phone" || username) && (
         <>
-          {username && hasPhone && (
-            <div className="st-seg pg-seg" role="tablist" aria-label="Plays from">
-              <button role="tab" aria-selected={source === "lastfm"} className={source === "lastfm" ? "on" : undefined} onClick={() => { setData(null); setSource("lastfm"); }}>Last.fm</button>
-              <button role="tab" aria-selected={source === "phone"} className={source === "phone" ? "on" : undefined} onClick={() => { setData(null); setSource("phone"); }}>Static-Cuts app</button>
+          <div className="ls-controls">
+            {username && hasPhone && (
+              <div className="st-seg ls-seg" role="tablist" aria-label="Plays from">
+                <button role="tab" aria-selected={source === "lastfm"} className={source === "lastfm" ? "on" : undefined} onClick={() => { setData(null); setSource("lastfm"); }}>Last.fm</button>
+                <button role="tab" aria-selected={source === "phone"} className={source === "phone" ? "on" : undefined} onClick={() => { setData(null); setSource("phone"); }}>Static-Cuts app</button>
+              </div>
+            )}
+            <div className="st-seg ls-seg" role="tablist" aria-label="Period">
+              {PERIODS.map(([p, label]) => (
+                <button key={p} role="tab" aria-selected={period === p} className={period === p ? "on" : undefined} onClick={() => { setData(null); setPeriod(p); }}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <p className="ls-from">
+            {source === "phone"
+              ? <>Plays logged by the Static-Cuts app on your phone, local files included. Only you see this page.</>
+              : <>From <a href={`https://www.last.fm/user/${encodeURIComponent(username!)}`} target="_blank" rel="noopener noreferrer" className="text-link">{username}</a> on Last.fm. Only you see this page.</>}
+          </p>
+          {busy && <div className="empty-state">{source === "phone" ? "loading your plays…" : "asking Last.fm…"}</div>}
+          {error && <div className="empty-state error">{error}</div>}
+
+          {data && !busy && (topArtist || topSong) && (
+            <div className="ls-hero">
+              {topArtist && (
+                <Link href={topArtist.artist_id ? `/artist/${topArtist.artist_id}` : "#"} className="ls-top-artist">
+                  {topArtist.artist_id && photos[topArtist.artist_id] && <img src={img(photos[topArtist.artist_id])!} alt="" />}
+                  <span className="ls-tag">Top artist//</span>
+                  <b>{topArtist.name}</b>
+                  <span className="ls-plays">{n(topArtist.plays)} plays</span>
+                </Link>
+              )}
+              {topSong && (
+                <Link href={topSong.track_id ? `/song/${topSong.track_id}` : "#"} className="ls-top-song">
+                  <Pic src={topSong.track_id ? img(covers[topSong.track_id]) : null} alt={topSong.title} />
+                  <span className="ls-top-song-text">
+                    <span className="ls-tag">#1 song//</span>
+                    <b>{topSong.archive_title ?? topSong.title}</b>
+                    <span>{topSong.artist}</span>
+                    <span className="ls-plays">{n(topSong.plays)} plays</span>
+                  </span>
+                </Link>
+              )}
             </div>
           )}
-          <p className="pg-lead">
-            {source === "phone"
-              ? <>Plays logged by the Static-Cuts app on your phone, local files included, matched to the archive. Only you see this page.</>
-              : <>From <a href={`https://www.last.fm/user/${encodeURIComponent(username!)}`} target="_blank" rel="noopener noreferrer" className="text-link">{username}</a> on Last.fm, matched to the archive. Only you see this page.</>}
-          </p>
-          <div className="st-seg pg-seg" role="tablist">
-            {PERIODS.map(([p, label]) => (
-              <button key={p} role="tab" aria-selected={period === p} className={period === p ? "on" : undefined} onClick={() => { setData(null); setPeriod(p); }}>{label}</button>
-            ))}
-          </div>
-          {busy && <div className="empty-state">{source === "phone" ? "loading your plays…" : "asking Last.fm…"}</div>}
-          {source === "phone" && recent && recent.length > 0 && (
-            <section className="pg-box pg-recent">
-              <h2>Just played</h2>
-              {recent.slice(0, 5).map((p, i) => (
-                <div key={i} className="pg-row">
-                  <span className="pg-row-main"><b>{p.title}</b><span>{p.artist} · {ago(p.played_at)}</span></span>
-                </div>
-              ))}
-            </section>
-          )}
-          {error && <div className="empty-state error">{error}</div>}
+
           {data && !busy && (
-            <div className="pg-two">
-              <section className="pg-box">
-                <div className="pg-box-head">
+            <div className={`ls-grid${source === "phone" && recent?.length ? " three" : ""}`}>
+              {source === "phone" && recent && recent.length > 0 && (
+                <section className="ls-box">
+                  <div className="ls-box-head"><h2>Just played</h2></div>
+                  {recent.slice(0, 5).map((p, i) => (
+                    <div key={i} className="ls-row">
+                      <span className="ls-main"><b>{p.title}</b><span>{p.artist}</span></span>
+                      <span className="ls-ago">{ago(p.played_at)}<i aria-hidden="true" /></span>
+                    </div>
+                  ))}
+                </section>
+              )}
+              <section className="ls-box">
+                <div className="ls-box-head">
                   <h2>Most played artists</h2>
-                  {notFollowed.length > 0 && <button className="st-btn pg-small" onClick={() => follow(notFollowed)}>Follow all {notFollowed.length}</button>}
+                  {notFollowed.length > 0 && <button className="ls-btn" onClick={() => follow(notFollowed)}>Follow all {notFollowed.length}</button>}
                 </div>
                 {data.artists.length === 0 && <div className="comment-meta">Nothing played in this period.</div>}
                 {data.artists.map((a, i) => (
-                  <div key={a.name} className={`pg-row${a.artist_id ? "" : " off"}`}>
-                    <span className="pg-rank">{i + 1}</span>
-                    <span className="pg-row-main">
-                      {a.artist_id ? <Link href={`/artist/${a.artist_id}`}><b>{a.name}</b></Link> : <b title="Not on Static-Cuts yet">{a.name}</b>}
-                      <span>{n(a.plays)} play{a.plays === 1 ? "" : "s"}{!a.artist_id ? " · not on the site yet" : ""}</span>
+                  <div key={a.name} className={`ls-row${a.artist_id ? "" : " off"}`}>
+                    <span className="ls-rank">{String(i + 1).padStart(2, "0")}</span>
+                    <Pic src={a.artist_id ? img(photos[a.artist_id]) : null} alt={a.name} />
+                    <span className="ls-main">
+                      {a.artist_id ? <Link href={`/artist/${a.artist_id}`}><b>{a.name}</b></Link> : <b>{a.name}</b>}
+                      <span>{n(a.plays)} play{a.plays === 1 ? "" : "s"}</span>
                     </span>
-                    {a.artist_id && (a.following
-                      ? <span className="pg-done">✓ following</span>
-                      : <button className="pg-act" onClick={() => follow([a.artist_id!])}>+ Follow</button>)}
+                    {!a.artist_id ? <span className="ls-off">Not on site</span>
+                      : a.following ? <span className="ls-btn is-on">✓ Following</span>
+                      : <button className="ls-btn" onClick={() => follow([a.artist_id!])}>+ Follow</button>}
                   </div>
                 ))}
               </section>
-              <section className="pg-box">
-                <div className="pg-box-head">
+              <section className="ls-box">
+                <div className="ls-box-head">
                   <h2>Most played songs</h2>
-                  {notCollected.length > 0 && <button className="st-btn pg-small" onClick={() => collect(notCollected)}>Collect all {notCollected.length}</button>}
+                  {notCollected.length > 0 && <button className="ls-btn" onClick={() => collect(notCollected)}>Collect all {notCollected.length}</button>}
                 </div>
-                <div className="comment-meta pg-note">{here.length} of {data.tracks.length} are in the archive.</div>
                 {data.tracks.map((t, i) => (
-                  <div key={i} className={`pg-row${t.track_id ? "" : " off"}`}>
-                    <span className="pg-rank">{i + 1}</span>
-                    <span className="pg-row-main">
+                  <div key={i} className={`ls-row${t.track_id ? "" : " off"}`}>
+                    <span className="ls-rank">{String(i + 1).padStart(2, "0")}</span>
+                    <Pic src={t.track_id ? img(covers[t.track_id]) : null} alt={t.title} />
+                    <span className="ls-main">
                       {t.track_id ? <Link href={`/song/${t.track_id}`}><b>{t.archive_title ?? t.title}</b></Link> : <b>{t.title}</b>}
                       <span>{t.artist_id ? <Link href={`/artist/${t.artist_id}`}>{t.artist}</Link> : t.artist} · {n(t.plays)} play{t.plays === 1 ? "" : "s"}</span>
-                      <span className="pg-bar" aria-hidden><span style={{ width: `${Math.round((t.plays / topPlays) * 100)}%` }} /></span>
                     </span>
-                    {t.track_id && (t.owned
-                      ? <span className="pg-done">✓ collected</span>
-                      : <button className="pg-act" onClick={() => collect([t.track_id!])}>+ Collect</button>)}
+                    {!t.track_id ? <span className="ls-off">Not on site</span>
+                      : t.owned ? <span className="ls-btn is-on">✓ In library</span>
+                      : <button className="ls-btn" onClick={() => collect([t.track_id!])}>+ Collect</button>}
                   </div>
                 ))}
               </section>
